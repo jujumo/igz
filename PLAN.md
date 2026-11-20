@@ -23,7 +23,8 @@ src/flightcompact/
   pack.py         .igzpack archive (zstd dictionary, index)
   baseline.py     lossless baseline (deltas + zstd)
   metrics.py      similarity metrics, score, rate–distortion
-  cli.py          igz encode | decode | eval | pack | inspect | plot
+  kml.py          IGZ -> KML export: legs as tubes and cylinders, colour-coded speeds
+  cli.py          igz encode | decode | eval | pack | inspect | plot | kml
 tests/
 data/samples/     sample tracks (not in git)
 ```
@@ -39,9 +40,33 @@ data/samples/     sample tracks (not in git)
 | **M4** | `fit.py`, `RAW` fallback. | § 5 guarantees asserted on all samples |
 | **M5** | `model.py`, `codec.py`, IGC reconstruction. | bit-exact model ↔ bytes round trip; reconstructed IGC readable |
 | **M6** | `pack.py`, full CLI, rate–distortion bench. | per-flight table and curves; `FORMAT.md` v1 frozen |
+| **M7** | `kml.py`, `igz kml`. | KML of every sample opens in Google Earth; spirals and segments readable, colours match the performance figures |
 
 Mass downloading of tracks is out of scope: it depends on the terms of use of the source sites and will
 plug into `igz encode` / `igz pack`.
+
+## KML export
+
+`igz kml flight.igz -o flight.kml` draws the flight straight from the legs, without reconstructing the
+fixes, in absolute altitude (`altitudeMode absolute`).
+
+- **Spiral → cylinder.** KML has no cylinder primitive: a spiral is drawn as an oblique cylinder whose
+  axis goes from the centre at entry to the centre at exit (drift and climb), radius `dev_mean`. The
+  wall is a set of `Polygon` quads between rings of 24 vertices, one ring per turn plus entry and exit,
+  semi-transparent; the axis is drawn as a line.
+- **Segment → line.** A `LineString` from node to node, width growing with `dev_mean` so that the
+  deviation band stays visible. Links are drawn thin and grey.
+- **Colour code.** Two folders, toggled in the viewer, share the same geometry:
+  - *Vertical speed*: `dz/dt` of the leg on a diverging scale, sink in blue, zero in white, climb from
+    yellow to red; spirals carry the information (climb rate of the thermal);
+  - *Horizontal speed*: `(v_min + v_max)/2` on a sequential scale; segments carry the information.
+  
+  Scale bounds are options with defaults (−3 to +5 m/s vertical, 0 to 60 km/h horizontal); a
+  `ScreenOverlay` legend shows each scale.
+- **Description balloons.** Each leg carries its performance figures (duration, speed and
+  vertical-speed ranges, `dev_mean ± dev_std`, number of turns) and the flight carries its metadata.
+- **Size.** One placemark per leg: a 3 h flight gives a few hundred placemarks, well within what
+  Google Earth renders smoothly. `--kmz` writes the zipped variant.
 
 ## Key algorithms
 
