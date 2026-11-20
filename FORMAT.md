@@ -1,395 +1,422 @@
-# FORMAT — représentation compacte de vols de parapente
+# FORMAT — compact representation of paragliding flights
 
-Version du document : v0 (avant implémentation). Les valeurs numériques marquées *(à calibrer)* sont des
-points de départ, à ajuster sur des traces réelles avant de figer la v1.
+Document version: v0 (before implementation). Numeric values marked *(to be calibrated)* are starting
+points, to be tuned on real tracks before freezing v1.
 
-## 1. Objet
+## 1. Purpose
 
-Un vol enregistré en IGC est une suite de points GPS, typiquement un par seconde. Ce document définit :
+A flight recorded as IGC is a sequence of GPS points, typically one per second. This document defines:
 
-1. un **modèle de vol** par phases (enroulage, vol droit balistique, cheminement) ;
-2. les **garanties** que l'encodeur doit respecter (perte bornée, paramétrable) ;
-3. un **format binaire par vol** (`.fc`) et une **archive de corpus** (`.fcpack`) ;
-4. la **reconstruction** vers IGC et les **métriques de similarité** qui mesurent la perte.
+1. a **flight model** made of legs (segments and spirals);
+2. the **guarantees** the encoder must honour (bounded, configurable loss);
+3. a **per-flight binary format** (`.fc`) and a **corpus archive** (`.fcpack`);
+4. the **reconstruction** back to IGC and the **similarity metrics** that measure the loss.
 
-Le format est **avec perte, à erreur bornée**. Il n'a pas vocation à remplacer l'IGC comme preuve de vol :
-la signature (`G`) est perdue et un IGC reconstruit n'est pas validable.
+The format is **lossy with bounded error**. It is not meant to replace IGC as proof of flight: the
+signature (`G`) is lost and a reconstructed IGC cannot be validated.
 
-### 1.1 Ce que contient un IGC
+### 1.1 What an IGC file contains
 
-| Enregistrement | Contenu | Sort dans le format compact |
+| Record | Content | Fate in the compact format |
 |---|---|---|
-| `A` | identifiant du logger | métadonnée optionnelle |
-| `H` | date, pilote, voile, datum… | date conservée ; voile, logger, site optionnels ; pilote exclu par défaut |
-| `I` | déclare les extensions des fixes `B` | lu pour décoder les extensions, non conservé |
-| `B` | un fix : heure UTC (1 s), latitude et longitude (0,001′ ≈ 1,85 m), validité `A`/`V`, altitude barométrique et altitude GNSS (1 m) | modélisé par phases |
-| `G` | signature | perdue |
-| autres (`C`, `E`, `K`, `L`, `F`) | tâche, événements, commentaires | ignorés |
+| `A` | logger identifier | optional metadata |
+| `H` | date, pilot, glider, datum… | date and time kept (header); pilot name and glider model kept (metadata); logger, site, glider class optional |
+| `I` | declares the extensions of `B` fixes | read to decode extensions, not kept |
+| `B` | a fix: UTC time (1 s), latitude and longitude (0.001′ ≈ 1.85 m), validity `A`/`V`, pressure altitude and GNSS altitude (1 m) | modelled as legs |
+| `G` | signature | lost |
+| others (`C`, `E`, `K`, `L`, `F`) | task, events, comments | ignored |
 
-Un fix `B` standard **ne contient pas de vecteur vitesse**. Certains loggers ajoutent des extensions
-déclarées par l'enregistrement `I` (`GSP` vitesse sol, `TRT` route vraie, `TAS`, `VAR`, `FXA` précision),
-mais elles ne sont pas requises ici : vitesse, cap et vario sont dérivés des positions par différences.
+A standard `B` fix **carries no velocity vector**. Some loggers add extensions declared by the `I`
+record (`GSP` ground speed, `TRT` true track, `TAS`, `VAR`, `FXA` accuracy), but they are not required
+here: speed, heading and vario are derived from positions by finite differences.
 
-Constat sur les 38 traces d'exemple (`scripts/fetch_samples.sh`) :
+Observed on the 38 sample tracks (`scripts/fetch_samples.sh`):
 
-- `GSP` (vitesse sol) n'est présent que dans 5 traces, `TRT` (route) dans 4 : inutilisables comme source générale ;
-- `LAD`/`LOD` (décimales supplémentaires de latitude et longitude, logger XCTrack) sont présents dans
-  14 traces : le parseur doit les lire, la résolution réelle est alors meilleure que 1,85 m ;
-- l'altitude barométrique est absente (zéro partout) dans 6 traces ; l'altitude GNSS est toujours présente,
-  hormis quelques fixes invalides (`V`) ;
-- la période d'échantillonnage est de 1 s dans 33 traces, sinon 3, 5 ou 8 s ; une trace a des fixes en double (même seconde).
+- `GSP` (ground speed) is present in only 5 tracks, `TRT` (track) in 4: unusable as a general source;
+- `LAD`/`LOD` (extra latitude and longitude decimals, XCTrack logger) are present in 14 tracks: the
+  parser must read them, the actual resolution is then finer than 1.85 m;
+- pressure altitude is missing (zero throughout) in 6 tracks; GNSS altitude is always present, apart
+  from a few invalid (`V`) fixes;
+- the sampling period is 1 s in 33 tracks, otherwise 3, 5 or 8 s; one track has duplicate fixes (same second).
 
-### 1.2 Vocabulaire
+### 1.2 Vocabulary
 
-- **Fix** : un point GPS horodaté de la trace d'origine.
-- **Phase** : intervalle de temps du vol décrit par un seul modèle.
-- **Enroulage** (`THERMAL`) : le pilote tourne en cercles, en général pour monter dans un thermique.
-- **Vol droit** : tout le reste du vol utile. Deux sous-catégories :
-  - **balistique** (`GLIDE_BALLISTIC`) : masse d'air inactive, la voile plane à vitesse et taux de chute quasi constants ;
-  - **cheminement** (`GLIDE_ACTIVE`) : masse d'air active, le pilote suit des lignes porteuses, le vario et le cap fluctuent.
-- **Nœud** : point `(x, y, z, t)` à la frontière de deux segments ou de deux phases.
+- **Fix**: a timestamped GPS point of the original track.
+- **Leg**: a portion of flight described by a constant-velocity displacement, a number of turns and
+  measured performance figures. It is the only building block of the model. A leg is either a segment
+  or a spiral.
+- **Segment**: a leg with zero turns (straight flight). The leg describes the path of the glider.
+- **Spiral**: a leg with a non-zero number of turns (thermalling). The leg describes the **axis** of the
+  spiral (its drifting centre), not the path of the glider.
+- **Deviation**: distance from the glider to the ideal leg — lateral distance to the line for a
+  segment, distance to the centre for a spiral. Each leg carries the **mean** and the **standard
+  deviation** of its deviation. For a spiral, the mean deviation **is the radius**.
+- **Node**: a point `(x, y, z, t)` at the boundary between two legs.
+- **Ballistic glide / active-air glide**: flying in inactive / active air. This distinction is **not
+  stored**: it can be read from the leg's performance figures (speed and vertical-speed ranges, deviation).
 
-## 2. Repère, unités, quantification
+## 2. Frame, units, quantisation
 
-- **Temps** : secondes entières depuis `t0` (heure UTC du premier fix encodé).
-- **Position horizontale** : mètres entiers dans une projection **Mercator locale** centrée sur l'origine
-  `(lat0, lon0)` (premier fix encodé), sur une sphère de rayon `R_T = 6 371 000 m` :
+- **Time**: whole seconds since `t0` (UTC time of the first encoded fix).
+- **Horizontal position**: whole metres in a **local Mercator** projection centred on the origin
+  `(lat0, lon0)` (first encoded fix), on a sphere of radius `R_E = 6 371 000 m`:
 
   ```
-  x = R_T · cos(lat0) · (lon − lon0)                      (vers l'est, angles en radians)
-  y = R_T · cos(lat0) · (ψ(lat) − ψ(lat0))                (vers le nord)
+  x = R_E · cos(lat0) · (lon − lon0)                      (eastward, angles in radians)
+  y = R_E · cos(lat0) · (ψ(lat) − ψ(lat0))                (northward)
   ψ(φ) = ln(tan(π/4 + φ/2))
   ```
 
-  La projection est exactement inversible et conforme : un cercle reste un cercle. L'échelle locale vaut
-  `k = cos(lat0)/cos(lat)` (≈ 1,5 % d'écart à 100 km au nord ou au sud de l'origine à 45° de latitude).
-  Les tolérances du § 5 s'expriment en mètres projetés ; la distance réelle vaut la distance projetée divisée par `k`.
-- **Altitude** : mètres entiers. Une seule altitude est modélisée, l'**altitude de référence** : GNSS par
-  défaut, barométrique si le GNSS est absent ou invalide. L'autre altitude est reconstruite par un
-  décalage affine dans le temps (§ 6.2).
-- **Angles** : angle mathématique, origine à l'est, sens trigonométrique (anti-horaire vu de dessus).
+  The projection is exactly invertible and conformal: a circle stays a circle. The local scale is
+  `k = cos(lat0)/cos(lat)` (≈ 1.5 % off at 100 km north or south of the origin at 45° latitude).
+  The tolerances of § 5 are expressed in projected metres; true distance is projected distance divided by `k`.
+- **Altitude**: whole metres. A single altitude is modelled, the **reference altitude**: GNSS by
+  default, pressure altitude if GNSS is missing or invalid. The other altitude is reconstructed with an
+  offset that is affine in time (§ 6.2).
+- **Angles**: mathematical angle, zero towards east, counter-clockwise seen from above.
 
-La résolution de 1 m / 1 s est du même ordre que celle de l'IGC et très inférieure au bruit GPS.
+The 1 m / 1 s resolution is of the same order as IGC's and far below GPS noise.
 
-## 3. Modèle de vol
+## 3. Flight model
 
-Un vol est un en-tête suivi d'une **suite de phases contiguës dans le temps**. L'état courant est le nœud
-entier `(t, x, y, z)`. Chaque phase part de l'état courant et le fait avancer ; l'état final d'une phase est
-l'état initial de la suivante.
+A flight is a header followed by a sequence of elements that are contiguous in time. The current state
+is the integer node `(t, x, y, z)`; each element starts from the current state and advances it.
 
-**Encodage en boucle fermée** : l'encodeur ajuste chaque phase à partir de l'état *reconstruit* (quantifié)
-de la précédente, et mesure toujours les erreurs par rapport à la trace d'origine en coordonnées absolues.
-Les erreurs de quantification ne s'accumulent donc pas le long du vol.
+**Closed-loop encoding**: the encoder fits each leg starting from the *reconstructed* (quantised) state
+of the previous one, and always measures errors against the original track in absolute coordinates.
+Quantisation errors therefore do not accumulate along the flight.
 
-### 3.1 Types de phase
+### 3.1 The leg
 
-| Code | Type | Modèle |
+A leg joins the previous node `A` to node `B` and carries:
+
+| Quantity | Meaning |
+|---|---|
+| `dt` | duration |
+| `dx, dy` | horizontal displacement ⇒ ground velocity of the leg `(dx, dy)/dt` |
+| `dz` | altitude gain ⇒ vertical speed `Vz = dz/dt` |
+| `turns` | signed number of turns (positive = left turn, counter-clockwise); 0 = segment, otherwise spiral |
+| performance | `v_min`, `v_max`, `vz_min`, `vz_max`, `dev_mean`, `dev_std` (§ 5.3) |
+
+The model point is linearly interpolated in time:
+
+```
+u = (t − t_a) / dt          p̂(t) = A_xy + u · (dx, dy)          ẑ(t) = z_a + u · dz
+```
+
+**Segment (`turns = 0`)**: `p̂(t)` is the position of the glider.
+
+**Spiral (`turns ≠ 0`)**: `p̂(t)` is the **centre** of the spiral. `(dx, dy)/dt` is therefore the
+**drift** (a wind estimate) and `dz/dt` the **climb rate**. The position of the glider around the centre
+is not modelled. The **radius** is not a separate parameter: it is the mean deviation of the glider from
+the leg (`dev_mean`), and `dev_std` measures how irregular the centring is.
+It can be cross-checked against `v · dt / (2π · |turns|)`, `v` being the mean speed of the glider.
+
+A spiral and a segment therefore differ only by `turns`.
+
+### 3.2 The link
+
+When entering a spiral, the glider is on the circle, one radius away from the centre. A leg of **zero
+duration** (`dt = 0`) moves the state from the glider's position to the centre of the spiral; another
+one moves it back from the centre to the exit position. A link carries only `(dx, dy)`.
+
+```
+… segment → [link glider→centre] → spiral → spiral → [link centre→glider] → segment …
+```
+
+### 3.3 Element types
+
+| Code | Type | Content |
 |---|---|---|
-| 0 | `GROUND` | immobile pendant `dt` |
-| 1 | `GLIDE_BALLISTIC` | polyligne 4D |
-| 2 | `GLIDE_ACTIVE` | polyligne 4D |
-| 3 | `THERMAL` | cylindre dérivant par morceaux |
-| 4 | `RAW` | fixes en deltas (repli) |
-| 5 | `GAP` | trou d'enregistrement |
+| 0 | `GROUND` | stationary for `dt` |
+| 1 | `PATH` | sequence of `n` legs (segments, spirals, links) |
+| 2 | `RAW` | delta-coded fixes (fallback) |
+| 3 | `GAP` | recording gap |
 
-### 3.2 Vol droit : `GLIDE_BALLISTIC` et `GLIDE_ACTIVE`
+- `RAW`: quantised fixes, coded as second-order deltas. Used when the model cannot honour the guarantees
+  (wing-overs, steep spirals, GPS glitches) or would cost more bytes than the raw fixes.
+- `GAP`: a hole in the original recording (longer than `GAP_MIN`). Carries the state jump
+  `(dt, dx, dy, dz)`; no fix is reconstructed inside the gap.
+- `GROUND`: by default the ground time before take-off and after landing is **trimmed**; `GROUND` is
+  only used for intermediate landings.
 
-Une phase de vol droit est une **polyligne** de `n ≥ 1` segments. Chaque segment relie le nœud précédent
-`A = (t_a, x_a, y_a, z_a)` au nœud `B`, avec interpolation linéaire de la position et de l'altitude dans le temps :
+### 3.4 Worked example
 
-```
-u = (t − t_a) / (t_b − t_a)
-p̂(t) = A_xy + u · (B_xy − A_xy)          ẑ(t) = z_a + u · (z_b − z_a)
-```
+A basic six-minute flight: a glide eastward, a thermal climbed in 4¼ left turns while drifting to the
+north-east, then a glide to the north. Origin 45°00.000′N 006°00.000′E, 1500 m, 12:00:00 UTC, one fix
+per second.
 
-Chaque segment a donc une vitesse sol et une vitesse verticale constantes.
+![Example flight as IGC fixes and as compact legs](docs/example_flight.svg)
 
-Les deux sous-types ont la **même structure** ; ils diffèrent par leur étiquette et par les statistiques
-attachées à chaque segment :
-
-- balistique : vitesse sol `[v_min, v_max]` et écart latéral maximal `xt_max` ;
-- cheminement : les mêmes, plus la plage de vitesse verticale `[vz_min, vz_max]`.
-
-Une masse d'air inactive donne peu de nœuds (longs segments rectilignes à taux de chute constant), une
-masse d'air active en donne davantage : la compression s'adapte d'elle-même, l'étiquette sert surtout
-aux modèles en aval.
-
-### 3.3 Enroulage : `THERMAL`
-
-Une phase d'enroulage est un **cylindre dérivant par morceaux**. La trajectoire exacte de la voile sur
-le cylindre n'est **pas** modélisée : seuls comptent l'axe, le rayon et la montée. La phase porte :
-
-- la position initiale du centre `c0`, relative au nœud d'entrée ;
-- `n ≥ 1` morceaux, chacun avec : durée `dt`, déplacement du centre `(dcx, dcy)`, rayon `R`,
-  nombre de tours signé `turns` (positif = virage à gauche, sens trigonométrique), gain d'altitude `dz` ;
-- un nœud de sortie explicite.
-
-Dans un morceau débutant à l'instant `t_s` avec centre `c_s` et altitude `z_s`, pour `τ = t − t_s` :
+**IGC version** — 361 `B` records of 37 bytes each, about 13 kB:
 
 ```
-c(t) = c_s + (dcx, dcy) · τ/dt                 dérive  w  = (dcx, dcy)/dt
-ẑ(t) = z_s + dz · τ/dt                          vitesse verticale  Vz = dz/dt
-la voile est à la distance R de c(t), à une position angulaire non spécifiée
+B1200004500000N00600000EA0148001500      start of the first glide
+B1200014500000N00600008EA0147901499
+…
+B1202004500000N00600916EA0136001380      spiral entry
+…
+B1203304500040N00601007EA0154001560      spiral exit
+…
+B1206004500796N00601236EA0138001400      end of the second glide
 ```
 
-Le centre et l'altitude sont continus d'un morceau au suivant ; le rayon est constant par morceau.
+**Compact version** — one `PATH` element holding 3 legs and 2 links:
 
-Les trois grandeurs caractéristiques d'un enroulage se lisent directement par morceau :
-**vitesse de montée** `Vz`, **rayon** `R`, **dérive** `w` (estimation du vent à l'altitude du morceau).
-`turns` est descriptif (sens de rotation, cadence) et sert à synthétiser une trajectoire plausible à la
-reconstruction (§ 8).
+| # | Kind | `dt` | `dx` | `dy` | `dz` | `turns` | `v` range | `vz` range | `dev_mean` ± `dev_std` | Bytes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | segment | 120 s | +1200 m | 0 | −120 m | 0 | 9.5–10.5 m/s | −1.3 to −0.7 m/s | 3 ± 2 m | 13 |
+| 2 | link | 0 | 0 | +30 m | | | | | | 3 |
+| 3 | spiral | 90 s | +90 m | +45 m | +180 m | +4¼ | 7.5–10.5 m/s | +1.2 to +2.8 m/s | 30 ± 4 m | 13 |
+| 4 | link | 0 | +30 m | 0 | | | | | | 3 |
+| 5 | segment | 150 s | +300 m | +1400 m | −160 m | 0 | 9.0–10.0 m/s | −1.5 to −0.6 m/s | 4 ± 3 m | 15 |
 
-Le **nœud de sortie** est stocké explicitement (déplacement depuis l'entrée) : c'est le point réel où
-la voile quitte l'enroulage, d'où part la phase suivante.
+Reading leg 3: the thermal drifts at `(90, 45)/90 s` ≈ 1.1 m/s towards the east-north-east, the climb
+rate is `180/90` = +2.0 m/s, and the radius is 30 m. Cross-check: one turn takes `90/4.25` ≈ 21 s, so the
+glider flies `2π · 30 / 21` ≈ 8.9 m/s around the circle, inside the measured speed range. Link 2 says
+the centre is 30 m north of the entry point (left turn while heading east), link 4 that the glider
+leaves the circle 30 m east of the centre, heading north.
 
-### 3.4 `RAW`, `GAP`, `GROUND`
+Metadata: pilot `A. Pilot` and glider `Ozone Zeno`; date 2026-07-12, `t0` = 12:00:00 UTC.
 
-- `RAW` : suite de fixes quantifiés, codés en deltas du second ordre. Utilisé quand aucun modèle ne
-  respecte les garanties (wing-overs, 360 engagés, aberrations GPS) ou quand il coûterait plus d'octets que les fixes bruts.
-- `GAP` : trou dans l'enregistrement d'origine (durée supérieure à `GAP_MIN`). Porte le saut d'état
-  `(dt, dx, dy, dz)` ; aucun fix n'est reconstruit dans le trou.
-- `GROUND` : immobile. Par défaut, le sol avant le décollage et après l'atterrissage est **tronqué** et
-  `GROUND` ne sert qu'aux posés intermédiaires.
+Size: 49 bytes for the `PATH` element, 35 for the header, 4 for the CRC — **88 bytes** without metadata
+(the two names above add 23), against about
+13 kB. This idealised flight is far smoother than a real one; see § 6.5 for realistic expectations.
 
-## 4. Segmentation en phases
+## 4. Segmentation
 
-Grandeurs dérivées (lissage sur `W_s`) : vitesse sol `v`, cap `ψ`, taux de virage `ψ̇`, vitesse verticale `Vz`.
+Derived quantities (smoothed over `W_s`): ground speed `v`, heading `ψ`, turn rate `ψ̇`, vertical speed `Vz`.
 
-| Paramètre | Rôle | Valeur initiale *(à calibrer)* |
+| Parameter | Role | Initial value *(to be calibrated)* |
 |---|---|---|
-| `W_s` | fenêtre de lissage des dérivées | 5 s |
-| `V_OUT`, `VZ_OUT` | rejet des fixes aberrants (vitesse implicite) | 40 m/s, 25 m/s |
-| `GAP_MIN` | trou d'enregistrement | 3 périodes d'échantillonnage, au moins 10 s |
-| `V_TAKEOFF`, `T_TAKEOFF` | décollage / posé : vitesse sol tenue pendant une durée | 3 m/s, 10 s |
-| `TR_IN` | entrée en enroulage : `|ψ̇|` de signe constant | ≥ 12 °/s |
-| `TR_OUT`, `T_OUT` | sortie d'enroulage : `|ψ̇|` sous le seuil pendant une durée | < 6 °/s, 5 s |
-| `TURNS_MIN` | cap cumulé minimal pour valider un enroulage | 1,5 tour |
-| `SIG_VZ` | balistique si l'écart-type de `Vz` autour de sa tendance (fenêtre `W_a`) est sous le seuil | 0,4 m/s |
-| `SIG_HDG` | balistique si l'écart-type du cap (fenêtre `W_a`) est sous le seuil | 10° |
-| `W_a`, `T_GLIDE_MIN` | fenêtre d'activité, durée minimale d'une sous-phase de vol droit | 20 s, 20 s |
+| `W_s` | smoothing window for derivatives | 5 s |
+| `V_OUT`, `VZ_OUT` | outlier rejection (implied speed) | 40 m/s, 25 m/s |
+| `GAP_MIN` | recording gap | 3 sampling periods, at least 10 s |
+| `V_TAKEOFF`, `T_TAKEOFF` | take-off / landing: ground speed held for a duration | 3 m/s, 10 s |
+| `TR_IN` | spiral entry: `|ψ̇|` of constant sign | ≥ 12 °/s |
+| `TR_OUT`, `T_OUT` | spiral exit: `|ψ̇|` below the threshold for a duration | < 6 °/s, 5 s |
+| `TURNS_MIN` | minimum cumulative heading change to accept a spiral | 1.5 turns |
 
-Algorithme :
+Algorithm:
 
-1. Nettoyage : fixes `V` et aberrants écartés, trous repérés, décollage et posé détectés.
-2. Enroulages : intervalles où le taux de virage garde son signe au-dessus de `TR_IN` (hystérésis
-   `TR_OUT`/`T_OUT`), validés si le cap cumulé dépasse `TURNS_MIN`.
-3. Le reste est du vol droit, découpé en balistique / cheminement selon `SIG_VZ` et `SIG_HDG`,
-   les sous-phases plus courtes que `T_GLIDE_MIN` étant fusionnées avec leur voisine.
-4. Ajustement de chaque phase sous contrainte (§ 5), avec repli en `RAW`.
+1. Cleaning: `V` and outlier fixes dropped, gaps located, take-off and landing detected.
+2. Spirals: intervals where the turn rate keeps its sign above `TR_IN` (hysteresis `TR_OUT`/`T_OUT`),
+   accepted if the cumulative heading change exceeds `TURNS_MIN`.
+3. Segments (everything else): polyline fitted to the fixes.
+4. Spirals: polyline fitted to the **sliding centre** (§ 5.2), enclosed by two links.
+5. `RAW` fallback wherever the guarantees cannot be met.
 
-La segmentation n'affecte **pas** la validité des garanties, seulement la compacité et la pertinence
-des étiquettes : une phase mal classée est simplement découpée plus finement ou repliée en `RAW`.
+The only segmentation decision is thus "turning / not turning". It does not affect the validity of the
+guarantees, only compactness.
 
-## 5. Garanties
+## 5. Guarantees and performance figures
 
-Les tolérances sont choisies à l'encodage et **écrites dans l'en-tête**. Un fichier `.fc` conforme
-respecte toutes les inégalités ci-dessous pour chaque fix valide de la trace d'origine (après nettoyage).
+Tolerances are chosen at encoding time and **written in the header**. A conforming `.fc` file satisfies
+the inequalities below for every valid fix of the original track (after cleaning).
 
-| Tolérance | Porte sur | Défaut *(à calibrer)* |
+| Tolerance | Applies to | Default *(to be calibrated)* |
 |---|---|---|
-| `eps_xt` | écart latéral au segment (vol droit) | 25 m |
-| `eps_at` | écart longitudinal synchronisé (vol droit) | 50 m |
-| `eps_v` | altitude (toutes phases) | 10 m |
-| `eps_c` | axe du cylindre d'enroulage | 25 m |
-| `eps_r` | rayon du cylindre d'enroulage | 5 m |
+| `eps_xt` | cross-track deviation from the leg | 25 m |
+| `eps_at` | time-synchronised along-track deviation | 50 m |
+| `eps_v` | altitude | 10 m |
 
-### 5.1 Vol droit
+### 5.1 Segment (`turns = 0`)
 
-Pour chaque fix `i` d'un segment `[A, B]`, de position `p_i` à l'instant `t_i`, avec `e = (B − A)/|B − A|` :
+For each fix `i` of segment `[A, B]`, at position `p_i` and time `t_i`, with `e = (B − A)/|B − A|`:
 
 ```
-xt_i = distance de p_i à la droite (AB)            ≤ eps_xt
+xt_i = distance from p_i to line (AB)              ≤ eps_xt
 at_i = | (p_i − p̂(t_i)) · e |                      ≤ eps_at
      | z_i − ẑ(t_i) |                              ≤ eps_v
 ```
 
-Segment dégénéré (`A = B`) : `|p_i − A| ≤ eps_xt`. Conséquence : l'erreur horizontale synchronisée est
-bornée par `√(eps_xt² + eps_at²)`.
+Degenerate segment (`A = B`): `|p_i − A| ≤ eps_xt`. The time-synchronised horizontal error is therefore
+bounded by `√(eps_xt² + eps_at²)`. `eps_at` bounds how far ahead or behind the glider is along the leg,
+hence the gap between the actual speed and the constant speed of the leg.
 
-`eps_at` borne l'avance ou le retard le long du segment, donc l'écart entre la vitesse réelle et la
-vitesse constante du segment. Chaque segment porte en outre ses **bornes mesurées**, arrondies de façon
-conservative (minimum vers le bas, maximum vers le haut) :
+### 5.2 Spiral (`turns ≠ 0`)
 
-- `v_min`, `v_max` : vitesse sol sur fenêtre `W_s` ;
-- `xt_max` : écart latéral maximal effectivement atteint ;
-- `vz_min`, `vz_max` (cheminement seulement) : vitesse verticale sur fenêtre `W_s`.
-
-C'est la formulation « plage de vitesse + écart maximal au segment idéal » : la tolérance globale pilote
-le découpage, les bornes par segment disent ce qui s'est réellement passé.
-
-### 5.2 Enroulage
-
-La garantie porte sur le **cylindre** (axe, rayon, montée), pas sur la position de chaque fix.
-
-Soit `T = dt/|turns|` la période d'un tour dans le morceau. Le **centre de référence** `ĉ(t_i)` est la
-moyenne des positions d'origine sur la fenêtre `[t_i − T/2, t_i + T/2]` ; il n'est défini que si la
-fenêtre tient dans la phase.
+The same inequalities apply, not to the fixes, but to the **sliding centre**: let `T = dt/|turns|` be
+the period of one turn; `p̄(t_i)` is the mean of the original positions over the window
+`[t_i − T/2, t_i + T/2]`, defined only if the window fits inside the run of spirals.
 
 ```
-| ĉ(t_i) − c(t_i) |                                           ≤ eps_c     (fixes où ĉ est défini)
-| z_i − ẑ(t_i) |                                              ≤ eps_v     (tous les fixes)
-| moyenne_i |p_i − ĉ(t_i)|  −  R |                            ≤ eps_r     (par morceau)
-| cap cumulé d'origine − 2π · Σ turns |                       ≤ π         (par phase, soit ½ tour)
+cross-track and along-track deviation of p̄(t_i) from the leg   ≤ eps_xt, eps_at   (fixes where p̄ is defined)
+| z_i − ẑ(t_i) |                                                ≤ eps_v            (all fixes)
+| original cumulative heading − 2π · Σ turns |                  ≤ π                (per run of spirals, i.e. ½ turn)
 ```
 
-Chaque morceau porte en outre sa **dispersion radiale mesurée** `r_dev = max_i | |p_i − c(t_i)| − R |`,
-arrondie vers le haut : tous les fixes du morceau sont dans la couronne `R ± r_dev` autour de l'axe.
-C'est l'équivalent, pour l'enroulage, de l'écart maximal au segment idéal du vol droit.
+The position of each fix is not bounded individually: it is described statistically by `dev_mean` (the
+radius) and `dev_std`.
 
-### 5.3 Autres phases
+### 5.3 Performance figures per leg
 
-- `RAW` : exact à la quantification près (0,5 m en position projetée et en altitude).
-- `GROUND` : `|p_i − P| ≤ eps_xt` et `|z_i − z| ≤ eps_v`.
-- `GAP` : aucun fix, aucune garantie.
+Each leg (links excepted) carries its **measured performance** on the original fixes. Ranges are rounded
+conservatively (minimum down, maximum up):
 
-## 6. Format binaire par vol (`.fc`)
+| Field | Definition |
+|---|---|
+| `v_min`, `v_max` | ground speed of the glider, over window `W_s` |
+| `vz_min`, `vz_max` | vertical speed, over window `W_s` |
+| `dev_mean`, `dev_std` | deviation from the leg, mean and standard deviation (rounded to nearest): unsigned lateral distance to line `(AB)` for a segment; distance to the model centre `p̂(t_i)` for a spiral, where `dev_mean` is the **radius** |
+
+This is the "speed range + deviation from the ideal leg" formulation: the global tolerances drive the
+splitting (and bound the maximum deviation of a segment by `eps_xt`), the performance figures tell what
+actually happened within the leg. They show:
+
+- **inactive air (ballistic glide)**: narrow `[v_min, v_max]` and `[vz_min, vz_max]` ranges, small deviation;
+- **active air**: wide ranges, positive `vz_max` on a segment, larger deviation;
+- **spiral**: `dev_mean` = radius, `dev_std` = centring irregularity, `v` range = effect of the wind around the circle.
+
+### 5.4 Other elements
+
+- `RAW`: exact up to quantisation (0.5 m in projected position and in altitude).
+- `GROUND`: `|p_i − P| ≤ eps_xt` and `|z_i − z| ≤ eps_v`.
+- `GAP`: no fix, no guarantee.
+
+## 6. Per-flight binary format (`.fc`)
 
 ### 6.1 Conventions
 
-- `u8`, `u32le` : entiers non signés de 1 et 4 octets (little-endian).
-- `uv` : entier non signé en **LEB128** (7 bits par octet, bit de poids fort = continuation).
-- `sv` : entier signé, encodage **zigzag** puis LEB128.
-- Tout champ réservé vaut 0 ; un décodeur rejette une version ou un type de phase qu'il ne connaît pas.
+- `u8`, `i8`, `u32le`: 1-byte integers (unsigned, signed) and 4-byte integers (little-endian).
+- `uv`: unsigned integer in **LEB128** (7 bits per byte, high bit = continuation).
+- `sv`: signed integer, **zigzag** encoding then LEB128.
+- Every reserved field is 0; a decoder rejects a version or an element type it does not know.
 
-### 6.2 En-tête
+### 6.2 Header
 
-| Champ | Type | Description |
+| Field | Type | Description |
 |---|---|---|
-| `magic` | 4 octets | `FLTC` |
+| `magic` | 4 bytes | `FLTC` |
 | `version` | `u8` | 1 |
-| `flags` | `u8` | bit 0 `STATS` : statistiques par segment et par morceau présentes ; bit 1 `ALT_BARO` : l'altitude de référence est barométrique (sinon GNSS) ; bit 2 `ALT2` : seconde altitude reconstructible ; bit 3 `TRIMMED` : sol initial et final tronqués ; bit 4 `META` : bloc de métadonnées présent |
-| `date` | `uv` | jours depuis le 2000-01-01 (UTC) |
-| `t0` | `uv` | secondes depuis 00:00 UTC |
-| `lat0`, `lon0` | `sv`, `sv` | origine, en 1/60000° (unité IGC), nord et est positifs |
-| `z0` | `sv` | altitude de référence initiale, m |
-| `period` | `uv` | période d'échantillonnage nominale de la source, s |
-| `eps_xt`, `eps_at`, `eps_v`, `eps_c`, `eps_r` | 5 × `uv` | tolérances, m |
-| `alt2_off`, `alt2_drift` | `sv`, `sv` | si `ALT2` : `alt2(t) = alt_ref(t) + alt2_off + alt2_drift · (t − t0)/3600`, en m et m/h |
-| `src_hash` | 8 octets | 8 premiers octets du SHA-256 du fichier IGC source |
-| métadonnées | | si `META` : `n` (`uv`), puis `n` × { `tag` (`u8`), `len` (`uv`), `len` octets UTF-8 } |
-| `n_phases` | `uv` | nombre de phases |
+| `flags` | `u8` | bit 0 `ALT_BARO`: the reference altitude is pressure altitude (otherwise GNSS); bit 1 `ALT2`: second altitude can be reconstructed; bit 2 `TRIMMED`: initial and final ground time trimmed; bit 3 `META`: metadata block present |
+| `date` | `uv` | UTC date of the first encoded fix, days since 2000-01-01 |
+| `t0` | `uv` | UTC time of the first encoded fix, seconds since 00:00 on `date` |
+| `lat0`, `lon0` | `sv`, `sv` | origin, in 1/60000° (IGC unit), north and east positive |
+| `z0` | `sv` | initial reference altitude, m |
+| `period` | `uv` | nominal sampling period of the source, s |
+| `eps_xt`, `eps_at`, `eps_v` | 3 × `uv` | tolerances, m |
+| `alt2_off`, `alt2_drift` | `sv`, `sv` | if `ALT2`: `alt2(t) = alt_ref(t) + alt2_off + alt2_drift · (t − t0)/3600`, in m and m/h |
+| `src_hash` | 8 bytes | first 8 bytes of the SHA-256 of the source IGC file |
+| metadata | | if `META`: `n` (`uv`), then `n` × { `tag` (`u8`), `len` (`uv`), `len` UTF-8 bytes } |
+| `n_elements` | `uv` | number of elements |
 
-Tags de métadonnées : 1 = modèle de voile, 2 = logger, 3 = site de décollage, 4 = classe de voile,
-5 = pilote (jamais écrit par défaut). Un décodeur ignore les tags inconnus.
+Metadata tags: 1 = pilot name, 2 = glider model, 3 = logger, 4 = take-off site, 5 = glider class.
+Pilot name and glider model are copied from the IGC `HFPLT` and `HFGTY` records (strings as found, UTF-8,
+trimmed; empty or placeholder values such as `None` or `not set` are omitted). An encoder option omits the
+pilot name for anonymised corpora. A decoder ignores unknown tags.
 
-### 6.3 Phases
+**Date and time.** `date` and `t0` give the absolute UTC start of the encoded flight; every later instant
+is `t0` plus the accumulated durations of the elements, so a flight crossing midnight needs no special
+case (the reconstructed IGC wraps `B` times at 24 h, as IGC requires, and keeps `HFDTE` as the date of
+the first fix). Trimming the ground time (`TRIMMED`) moves `t0` to the first encoded fix: absolute times
+are never altered.
 
-Chaque phase commence par un octet : bits 0–2 = type (§ 3.1), bits 3–7 réservés.
+### 6.3 Elements
 
-**`GLIDE_BALLISTIC` (1), `GLIDE_ACTIVE` (2)**
+Each element starts with one byte: bits 0–2 = type (§ 3.3), bits 3–7 reserved.
 
-| Champ | Type | Description |
+**`PATH` (1)**: `n` (`uv`, ≥ 1), then `n` legs.
+
+| Field | Type | Description |
 |---|---|---|
-| `n` | `uv` | nombre de segments, ≥ 1 |
-| par segment : `dt` | `uv` | durée, s, ≥ 1 |
-| `dx`, `dy`, `dz` | 3 × `sv` | déplacement du nœud final par rapport au nœud précédent, m |
-| `v_min`, `v_max` | `u8`, `u8` | si `STATS` : vitesse sol, pas de 0,5 m/s, saturée à 255 |
-| `xt_max` | `u8` | si `STATS` : écart latéral maximal, m, saturé à 255 |
-| `vz_min`, `vz_max` | `i8`, `i8` | si `STATS` et type 2 : vitesse verticale, pas de 0,1 m/s, saturée à ±127 |
+| `dt` | `uv` | duration, s; **0 = link**, only `dx` and `dy` follow |
+| `dx`, `dy` | 2 × `sv` | displacement of the end node relative to the previous node, m |
+| `dz` | `sv` | altitude gain, m |
+| `turns` | `sv` | signed number of turns, in steps of 1/4 turn; 0 = segment |
+| `v_min`, `v_max` | `u8`, `u8` | ground speed, in steps of 0.5 m/s, saturating at 255 |
+| `vz_min`, `vz_max` | `i8`, `i8` | vertical speed, in steps of 0.1 m/s, saturating at ±127 |
+| `dev_mean`, `dev_std` | `u8`, `u8` | deviation from the leg, mean and standard deviation, m, saturating at 255 |
 
-**`THERMAL` (3)**
+**`RAW` (2)**
 
-| Champ | Type | Description |
+| Field | Type | Description |
 |---|---|---|
-| `n` | `uv` | nombre de morceaux, ≥ 1 |
-| `cx0`, `cy0` | 2 × `sv` | centre initial par rapport au nœud d'entrée, m |
-| par morceau : `dt` | `uv` | durée, s, ≥ 1 |
-| `dcx`, `dcy` | 2 × `sv` | déplacement du centre, m |
-| `R` | `uv` | rayon, m |
-| `turns` | `sv` | nombre de tours signé, pas de 1/4 de tour |
-| `dz` | `sv` | gain d'altitude, m |
-| `r_dev` | `u8` | si `STATS` : dispersion radiale maximale, m, arrondie vers le haut, saturée à 255 |
-| `ex`, `ey` | 2 × `sv` | après le dernier morceau : nœud de sortie par rapport au nœud d'entrée, m |
+| `n` | `uv` | number of fixes, ≥ 1 |
+| per fix: `dt` | `uv` | time since the previous fix, s |
+| `ddx`, `ddy`, `ddz` | 3 × `sv` | second-order delta: `d_i − d_{i−1}`, with `d_i = p_i − p_{i−1}` and `d_0 = 0` at the start of the element |
 
-Le temps et l'altitude de sortie sont les sommes des `dt` et des `dz`.
+**`GAP` (3)**: `dt` (`uv`), `dx`, `dy`, `dz` (3 × `sv`). **`GROUND` (0)**: `dt` (`uv`).
 
-**`RAW` (4)**
+### 6.4 End of file
 
-| Champ | Type | Description |
-|---|---|---|
-| `n` | `uv` | nombre de fixes, ≥ 1 |
-| par fix : `dt` | `uv` | temps depuis le fix précédent, s |
-| `ddx`, `ddy`, `ddz` | 3 × `sv` | delta du second ordre : `d_i − d_{i−1}`, avec `d_i = p_i − p_{i−1}` et `d_0 = 0` au début de la phase |
+`crc32` (`u32le`): CRC-32 (IEEE polynomial) of all preceding bytes.
 
-**`GAP` (5)** : `dt` (`uv`), `dx`, `dy`, `dz` (3 × `sv`). **`GROUND` (0)** : `dt` (`uv`).
+### 6.5 Expected size
 
-### 6.4 Fin de fichier
+Estimates, to be confirmed by measurement: a leg costs 11 to 15 bytes (6 of which are performance
+figures), a link 3 to 5. For a 3 h flight at 1 Hz (≈ 400 kB as IGC, ≈ 15–25 kB lossless with deltas +
+zstd), the target is 3 to 6 kB at default tolerances. The lossless baseline is always measured: the
+leg-based format must beat it clearly to justify its loss.
 
-`crc32` (`u32le`) : CRC-32 (polynôme IEEE) de tous les octets précédents.
+## 7. Corpus archive (`.fcpack`)
 
-### 6.5 Taille attendue
+`.fc` files are too small for a general-purpose compressor to gain much on its own; grouped together,
+they share a lot of structure. The archive contains:
 
-Estimations, à confirmer par mesure : un segment de vol droit coûte 6 à 10 octets, un morceau d'enroulage
-6 à 9 octets. Pour un vol de 3 h à 1 Hz (≈ 400 ko en IGC, ≈ 15–25 ko en sans-perte deltas + zstd),
-on vise 2 à 5 ko aux tolérances par défaut. La référence sans perte est mesurée systématiquement : le
-format par phases doit la battre nettement pour justifier sa perte.
-
-## 7. Archive de corpus (`.fcpack`)
-
-Les fichiers `.fc` sont trop petits pour qu'un compresseur généraliste y gagne seul ; regroupés, ils
-partagent beaucoup de structure. L'archive contient :
-
-| Bloc | Contenu |
+| Block | Content |
 |---|---|
-| Préambule | magic `FLTP`, version (`u8`) |
-| Dictionnaire | longueur (`uv`) puis dictionnaire zstd entraîné sur un échantillon du corpus (longueur 0 = aucun) |
-| Blobs | chaque `.fc` compressé individuellement en zstd avec le dictionnaire |
-| Index | par vol : offset, taille, date, `t0`, durée, origine, boîte englobante, `src_hash` |
-| Pied | offset de l'index (`u64le`), nombre de vols (`u32le`), `crc32` de l'index |
+| Preamble | magic `FLTP`, version (`u8`) |
+| Dictionary | length (`uv`) then a zstd dictionary trained on a sample of the corpus (length 0 = none) |
+| Blobs | each `.fc` compressed individually with zstd and the dictionary |
+| Index | per flight: offset, size, date, `t0`, duration, origin, bounding box, `src_hash` |
+| Footer | index offset (`u64le`), number of flights (`u32le`), `crc32` of the index |
 
-Chaque vol est compressé indépendamment : **accès aléatoire** par l'index, lecture d'un vol sans
-décompresser les autres. Un ajout réécrit seulement l'index et le pied. L'index permet de filtrer par
-date, zone ou durée sans décoder les vols, et `src_hash` de dédoublonner.
+Each flight is compressed independently: **random access** through the index, one flight can be read
+without decompressing the others. Appending rewrites only the index and the footer. The index allows
+filtering by date, area or duration without decoding flights, and `src_hash` allows deduplication.
 
-## 8. Reconstruction vers IGC
+## 8. Reconstruction to IGC
 
-Le décodeur évalue le modèle aux instants `t0 + k · period` et produit :
+The decoder evaluates the model at times `t0 + k · period` and produces:
 
-- `AXXX` (code constructeur réservé aux enregistreurs non homologués) ;
-- `HFDTE` (date), `HFDTM100GPSDATUM:WGS-1984`, et les `H` correspondant aux métadonnées présentes ;
-- un enregistrement `L` indiquant que la trace est reconstruite, avec la version du format et les tolérances ;
-- un `B` par instant, validité `A`, altitudes selon l'altitude de référence et `ALT2` (0 si absente) ;
-- aucun fix dans les `GAP`, aucun enregistrement `G`.
+- `AXXX` (manufacturer code reserved for non-approved recorders);
+- `HFDTE` (date from `date`), `HFDTM100GPSDATUM:WGS-1984`, `HFPLTPILOTINCHARGE` and `HFGTYGLIDERTYPE`
+  from the pilot and glider metadata, and the other `H` records matching the metadata present;
+- an `L` record stating that the track is reconstructed, with the format version and the tolerances;
+- one `B` per time step, validity `A`, altitudes according to the reference altitude and `ALT2` (0 if absent);
+- no fix inside a `GAP`, no `G` record.
 
-Les instants d'origine irréguliers ne sont pas conservés : la reconstruction est à cadence régulière.
+Irregular original timestamps are not kept: reconstruction is at a regular rate.
 
-**Enroulages.** Le format ne fixe pas la position sur le cylindre ; le décodeur synthétise une hélice
-plausible, de façon déterministe :
+**Spirals.** The format does not fix the position of the glider around the centre; the decoder
+synthesises a plausible spiral, deterministically:
 
-- l'angle part de celui du nœud d'entrée vu du centre, arrive à celui du nœud de sortie, et varie
-  linéairement dans le temps en faisant le nombre de tours entier le plus proche de `Σ turns`, dans le sens de `turns` ;
-- la distance au centre vaut `R` du morceau courant, raccordée linéairement sur un quart de tour aux
-  distances réelles des nœuds d'entrée et de sortie, et entre morceaux ;
-- centre et altitude suivent le modèle (§ 3.3).
+- centre and altitude follow the legs;
+- the angle starts from that of the entry link, ends at that of the exit link, and varies linearly in
+  time while making the number of turns closest to `Σ turns`, in the direction of `turns`;
+- the distance to the centre is `dev_mean` of the current leg, blended linearly over a quarter turn with
+  the lengths of the entry and exit links, and between legs.
 
-La trace reconstruite est continue et respecte le cylindre, mais sa position angulaire est arbitraire :
-elle ne doit pas être comparée point à point à l'origine (§ 9).
+The reconstructed track is continuous, but its angular position is arbitrary: inside a spiral it must
+not be compared point by point with the original (§ 9).
 
-## 9. Métriques de similarité
+## 9. Similarity metrics
 
-La perte se mesure entre la trace d'origine (nettoyée) et la trace reconstruite, évaluée aux instants des fixes d'origine.
+Loss is measured between the original (cleaned) track and the reconstructed one, evaluated at the times
+of the original fixes.
 
-| Famille | Métrique | Ce qu'elle détecte |
+| Family | Metric | What it detects |
 |---|---|---|
-| Géométrie synchronisée | erreur verticale (tout le vol) et horizontale (**hors enroulages**) : RMS, p95, max | écart point à point |
-| Géométrie non synchronisée | distance de Fréchet discrète, hors enroulages | écart de forme, insensible à un décalage le long de la trace |
-| Cylindres | par enroulage : erreur du centre glissant (RMS, max), erreur de rayon, `r_dev` | fidélité de l'axe et du rayon, sans dépendre de la position angulaire |
-| Dynamique | RMSE et corrélation du vario lissé sur 10 s ; erreur de vitesse sol et de cap (hors enroulages) | ce que « voit » un modèle entraîné sur les dérivées |
-| Phases | IoU temporel des enroulages après re-segmentation de la trace reconstruite | stabilité de la structure du vol |
-| Thermiques | par enroulage : erreur de gain, de `Vz` moyenne, de rayon, de dérive | fidélité des paramètres physiques |
-| Vol | distance parcourue, altitude maximale, gain cumulé, distance XC | grandeurs de synthèse |
+| Synchronised geometry | vertical error (whole flight) and horizontal error (**segments only**): RMS, p95, max | point-to-point deviation |
+| Unsynchronised geometry | discrete Fréchet distance, segments only | shape deviation, insensitive to a shift along the track |
+| Spirals | sliding-centre error (RMS, max), radius error, turn-count error | fidelity of axis and radius, independent of angular position |
+| Dynamics | RMSE and correlation of the vario smoothed over 10 s; ground-speed and heading error (segments only) | what a model trained on derivatives "sees" |
+| Structure | temporal IoU of spirals after re-segmenting the reconstructed track | stability of the segment / spiral split |
+| Thermals | per run of spirals: error on gain, mean `Vz`, drift | fidelity of the physical parameters |
+| Flight | distance flown, maximum altitude, cumulative gain, XC distance | summary quantities |
 
-**Score composite** : chaque erreur `e_i` est rapportée à une échelle `τ_i` (erreur jugée « sensible »), puis
+**Composite score**: each error `e_i` is divided by a scale `τ_i` (the error deemed "noticeable"), then
 
 ```
-S = exp( − Σ w_i · e_i / τ_i )        S ∈ ]0, 1],   S = 1 pour une reconstruction parfaite
+S = exp( − Σ w_i · e_i / τ_i )        S ∈ ]0, 1],   S = 1 for a perfect reconstruction
 ```
 
-Les poids `w_i` (somme 1) et les échelles `τ_i` sont fixés une fois et versionnés avec ce document *(à calibrer)*.
-`S` sert à comparer des réglages ; l'outil de décision reste la **courbe débit–distorsion** : octets par
-heure de vol en fonction de chaque métrique, en balayant les tolérances.
+The weights `w_i` (summing to 1) and the scales `τ_i` are fixed once and versioned with this document
+*(to be calibrated)*. `S` is for comparing settings; the decision tool remains the **rate–distortion
+curve**: bytes per flight hour against each metric, sweeping the tolerances.
 
-**Contrôles de conformité** (binaires, hors score) :
+**Conformance checks** (binary, outside the score):
 
-- toutes les inégalités du § 5 sont vérifiées avec les tolérances de l'en-tête ;
-- idempotence : ré-encoder une trace reconstruite donne un modèle équivalent (mêmes phases, paramètres égaux à la quantification près).
+- all inequalities of § 5 hold with the tolerances from the header;
+- idempotence: re-encoding a reconstructed track yields an equivalent model (same legs, parameters equal up to quantisation).

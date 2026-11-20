@@ -9,7 +9,7 @@ wheels/
 # Virtual environments
 .venv
 
-# Traces d'exemple et sorties
+# Sample tracks and outputs
 data/
 *.fc
 *.fcpack

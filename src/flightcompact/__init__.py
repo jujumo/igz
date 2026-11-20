@@ -1,3 +1,3 @@
-"""Représentation compacte de vols de parapente (voir FORMAT.md)."""
+"""Compact representation of paragliding flights (see FORMAT.md)."""
 
 __version__ = "0.1.0"
