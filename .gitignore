@@ -11,6 +11,6 @@ wheels/
 
 # Sample tracks and outputs
 data/
-*.fc
-*.fcpack
+*.igz
+*.igzpack
 .pytest_cache/

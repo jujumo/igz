@@ -1,7 +1,7 @@
 # flightcompact
 
-Compact, lossy representation of paragliding flights recorded as IGC, and a Python toolbox to convert
-IGC → compact and compact → IGC.
+**IGZ** ("IGC zip", extension `.igz`): a compact, lossy representation of paragliding flights recorded
+as IGC, and a Python toolbox to convert IGC → IGZ and IGZ → IGC.
 
 > **Status**: specification and project skeleton only. The encoder, decoder and CLI described below
 > are not implemented yet; see [PLAN.md](PLAN.md) for the milestones.
@@ -34,8 +34,8 @@ Requires Python ≥ 3.11. The package is pure Python (numpy, zstandard), so the 
 Linux, macOS and Windows; only the environment activation command differs.
 
 ```sh
-git clone <repository-url> flight_compact
-cd flight_compact
+git clone https://github.com/jujumo/igz.git
+cd igz
 ```
 
 **Option 1: venv** (standard library)
@@ -74,13 +74,13 @@ bash scripts/fetch_samples.sh
 Planned command-line interface (not implemented yet):
 
 ```sh
-fc encode flight.igc -o flight.fc        # IGC -> compact, default tolerances
-fc encode flight.igc --eps-xt 50 --eps-at 100 --eps-v 20   # coarser, smaller
-fc decode flight.fc -o flight.igc        # compact -> plausible IGC track
-fc eval flight.igc flight.fc             # similarity metrics, bound checks
-fc inspect flight.fc                     # header, legs, sizes
-fc plot flight.igc flight.fc             # original vs reconstructed
-fc pack *.fc -o corpus.fcpack            # corpus archive with random access
+igz encode flight.igc -o flight.igz                       # IGC -> IGZ, default tolerances
+igz encode flight.igc --eps-xt 50 --eps-at 100 --eps-v 20 # coarser, smaller
+igz decode flight.igz -o flight.igc                       # IGZ -> plausible IGC track
+igz eval flight.igc flight.igz                            # similarity metrics, bound checks
+igz inspect flight.igz                                    # header, legs, sizes
+igz plot flight.igc flight.igz                            # original vs reconstructed
+igz pack *.igz -o corpus.igzpack                          # corpus archive with random access
 ```
 
 The option names above are indicative and will be fixed with the CLI.

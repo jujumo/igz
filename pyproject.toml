@@ -1,7 +1,7 @@
 [project]
 name = "flightcompact"
 version = "0.1.0"
-description = "Compact representation of paragliding flights (IGC <-> .fc)"
+description = "Compact representation of paragliding flights (IGC <-> IGZ)"
 authors = [
     { name = "jmorat", email = "ju.jumo@gmail.com" }
 ]

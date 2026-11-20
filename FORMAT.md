@@ -1,4 +1,4 @@
-# FORMAT — compact representation of paragliding flights
+# FORMAT — IGZ, compact representation of paragliding flights
 
 Document version: v0 (before implementation). Numeric values marked *(to be calibrated)* are starting
 points, to be tuned on real tracks before freezing v1.
@@ -9,7 +9,7 @@ A flight recorded as IGC is a sequence of GPS points, typically one per second. 
 
 1. a **flight model** made of legs (segments and spirals);
 2. the **guarantees** the encoder must honour (bounded, configurable loss);
-3. a **per-flight binary format** (`.fc`) and a **corpus archive** (`.fcpack`);
+3. a **per-flight binary format**, **IGZ** ("IGC zip", extension `.igz`), and a **corpus archive** (`.igzpack`);
 4. the **reconstruction** back to IGC and the **similarity metrics** that measure the loss.
 
 The format is **lossy with bounded error**. It is not meant to replace IGC as proof of flight: the
@@ -225,7 +225,7 @@ guarantees, only compactness.
 
 ## 5. Guarantees and performance figures
 
-Tolerances are chosen at encoding time and **written in the header**. A conforming `.fc` file satisfies
+Tolerances are chosen at encoding time and **written in the header**. A conforming `.igz` file satisfies
 the inequalities below for every valid fix of the original track (after cleaning).
 
 | Tolerance | Applies to | Default *(to be calibrated)* |
@@ -288,7 +288,7 @@ actually happened within the leg. They show:
 - `GROUND`: `|p_i − P| ≤ eps_xt` and `|z_i − z| ≤ eps_v`.
 - `GAP`: no fix, no guarantee.
 
-## 6. Per-flight binary format (`.fc`)
+## 6. Per-flight binary format (`.igz`)
 
 ### 6.1 Conventions
 
@@ -301,7 +301,7 @@ actually happened within the leg. They show:
 
 | Field | Type | Description |
 |---|---|---|
-| `magic` | 4 bytes | `FLTC` |
+| `magic` | 4 bytes | `IGZF` |
 | `version` | `u8` | 1 |
 | `flags` | `u8` | bit 0 `ALT_BARO`: the reference altitude is pressure altitude (otherwise GNSS); bit 1 `ALT2`: second altitude can be reconstructed; bit 2 `TRIMMED`: initial and final ground time trimmed; bit 3 `META`: metadata block present |
 | `date` | `uv` | UTC date of the first encoded fix, days since 2000-01-01 |
@@ -363,16 +363,16 @@ figures), a link 3 to 5. For a 3 h flight at 1 Hz (≈ 400 kB as IGC, ≈ 15–2
 zstd), the target is 3 to 6 kB at default tolerances. The lossless baseline is always measured: the
 leg-based format must beat it clearly to justify its loss.
 
-## 7. Corpus archive (`.fcpack`)
+## 7. Corpus archive (`.igzpack`)
 
-`.fc` files are too small for a general-purpose compressor to gain much on its own; grouped together,
+`.igz` files are too small for a general-purpose compressor to gain much on its own; grouped together,
 they share a lot of structure. The archive contains:
 
 | Block | Content |
 |---|---|
-| Preamble | magic `FLTP`, version (`u8`) |
+| Preamble | magic `IGZP`, version (`u8`) |
 | Dictionary | length (`uv`) then a zstd dictionary trained on a sample of the corpus (length 0 = none) |
-| Blobs | each `.fc` compressed individually with zstd and the dictionary |
+| Blobs | each `.igz` compressed individually with zstd and the dictionary |
 | Index | per flight: offset, size, date, `t0`, duration, origin, bounding box, `src_hash` |
 | Footer | index offset (`u64le`), number of flights (`u32le`), `crc32` of the index |
 

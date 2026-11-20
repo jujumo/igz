@@ -1,6 +1,6 @@
 # Development plan — `flightcompact` toolbox
 
-Python toolbox converting IGC → compact (`.fc`, `.fcpack`) and reconstructing compact → IGC, following
+Python toolbox converting IGC → IGZ (`.igz`, `.igzpack`) and reconstructing IGZ → IGC, following
 the specification in [FORMAT.md](FORMAT.md).
 
 ## Technical choices
@@ -19,11 +19,11 @@ src/flightcompact/
   segment.py      spiral detection (FORMAT § 4)
   fit.py          constrained 4D polyline (fixes or sliding centre), links, performance figures
   model.py        Flight / Leg dataclasses, evaluation of p(t), guarantee checking
-  codec.py        .fc binary serialisation (varints, CRC)
-  pack.py         .fcpack archive (zstd dictionary, index)
+  codec.py        .igz binary serialisation (varints, CRC)
+  pack.py         .igzpack archive (zstd dictionary, index)
   baseline.py     lossless baseline (deltas + zstd)
   metrics.py      similarity metrics, score, rate–distortion
-  cli.py          fc encode | decode | eval | pack | inspect | plot
+  cli.py          igz encode | decode | eval | pack | inspect | plot
 tests/
 data/samples/     sample tracks (not in git)
 ```
@@ -35,13 +35,13 @@ data/samples/     sample tracks (not in git)
 | **M0** | Project skeleton. 38 varied public tracks via `scripts/fetch_samples.sh` (test files of `igc-xc-score` and `igc_lib`: a dozen loggers, periods from 1 to 8 s, flights from 0.1 to 11 h, intermediate landings, duplicate fixes, 2 sailplane tracks). | done |
 | **M1** | `FORMAT.md` v0. | done |
 | **M2** | `igc.py`, `geo.py`, `baseline.py`, geometric metrics. | exact IGC ↔ Track round trip; IGC assumptions checked (extensions, period); size of the lossless baseline per flight |
-| **M3** | `preprocess.py`, `segment.py`, `fc plot`. | spirals plotted on all samples, § 4 thresholds calibrated by eye |
+| **M3** | `preprocess.py`, `segment.py`, `igz plot`. | spirals plotted on all samples, § 4 thresholds calibrated by eye |
 | **M4** | `fit.py`, `RAW` fallback. | § 5 guarantees asserted on all samples |
 | **M5** | `model.py`, `codec.py`, IGC reconstruction. | bit-exact model ↔ bytes round trip; reconstructed IGC readable |
 | **M6** | `pack.py`, full CLI, rate–distortion bench. | per-flight table and curves; `FORMAT.md` v1 frozen |
 
 Mass downloading of tracks is out of scope: it depends on the terms of use of the source sites and will
-plug into `fc encode` / `fc pack`.
+plug into `igz encode` / `igz pack`.
 
 ## Key algorithms
 
@@ -60,7 +60,7 @@ plug into `fc encode` / `fc pack`.
 - Unit tests: varints and zigzag; projection and inverse; synthetic spirals and segments with known
   ground truth (parameters recovered, guarantees met); corrupt files rejected (CRC, version).
 - End-to-end tests on `data/samples/`: `encode → decode → eval`, no bound violation, idempotence.
-- Bench: per flight, `.fc` size, ratio vs IGC and vs the lossless baseline, § 9 metrics; rate–distortion
+- Bench: per flight, `.igz` size, ratio vs IGC and vs the lossless baseline, § 9 metrics; rate–distortion
   curves sweeping the tolerances.
 - Overall success criterion: ratio clearly above the lossless baseline at default tolerances, with no
   bound violation.
