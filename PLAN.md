@@ -14,7 +14,7 @@ the specification in [FORMAT.md](FORMAT.md).
 ```
 src/flightcompact/
   igc.py          IGC reading/writing (H, I, B) -> Track (numpy arrays)
-  geo.py          local Mercator projection and its inverse
+  geo.py          local stereographic projection and its inverse
   preprocess.py   cleaning, gaps, take-off/landing, speed, heading, turn rate, vario
   segment.py      spiral detection (FORMAT § 4)
   fit.py          constrained 4D polyline (fixes or sliding centre), links, performance figures

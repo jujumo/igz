@@ -58,18 +58,32 @@ Observed on the 38 sample tracks (`scripts/fetch_samples.sh`):
 ## 2. Frame, units, quantisation
 
 - **Time**: whole seconds since `t0` (UTC time of the first encoded fix).
-- **Horizontal position**: whole metres in a **local Mercator** projection centred on the origin
-  `(lat0, lon0)` (first encoded fix), on a sphere of radius `R_E = 6 371 000 m`:
+- **Horizontal position**: whole metres in a **local stereographic** projection: the fixes are
+  projected onto the plane tangent at the origin `(lat0, lon0)` (first encoded fix), from the antipode
+  of the origin, on a sphere of radius `R0`, the Gaussian radius of curvature of WGS84 at `lat0`
+  (`a = 6 378 137 m`, `e² = 0.006 694 379 990 14`):
 
   ```
-  x = R_E · cos(lat0) · (lon − lon0)                      (eastward, angles in radians)
-  y = R_E · cos(lat0) · (ψ(lat) − ψ(lat0))                (northward)
-  ψ(φ) = ln(tan(π/4 + φ/2))
+  R0 = a · sqrt(1 − e²) / (1 − e² · sin²(lat0))
+  k  = 2 / (1 + sin(lat0)·sin(lat) + cos(lat0)·cos(lat)·cos(lon − lon0))
+  x  = R0 · k · cos(lat) · sin(lon − lon0)                                  (eastward)
+  y  = R0 · k · (cos(lat0)·sin(lat) − sin(lat0)·cos(lat)·cos(lon − lon0))   (northward)
   ```
+
+  Inverse, with `ρ = sqrt(x² + y²)` and `c = 2·atan(ρ / 2R0)` (`ρ = 0` gives the origin):
+
+  ```
+  lat = asin(cos(c)·sin(lat0) + y·sin(c)·cos(lat0) / ρ)
+  lon = lon0 + atan2(x·sin(c), ρ·cos(lat0)·cos(c) − y·sin(lat0)·sin(c))
+  ```
+
+  ![IGC and compact frames](docs/frames.svg)
 
   The projection is exactly invertible and conformal: a circle stays a circle. The local scale is
-  `k = cos(lat0)/cos(lat)` (≈ 1.5 % off at 100 km north or south of the origin at 45° latitude).
-  The tolerances of § 5 are expressed in projected metres; true distance is projected distance divided by `k`.
+  `k = 1 + ρ²/4R0²`, the same in every direction: 0.006 % off at 100 km from the origin, 0.06 % at
+  300 km. Treating the geodetic latitude as a spherical one adds an anisotropy of at most ± 0.2 %.
+  Both are far below GPS speed noise, so the plane is used as Euclidean: distances, speeds and the
+  tolerances of § 5 are plain projected metres, with no correction.
 - **Altitude**: whole metres. A single altitude is modelled, the **reference altitude**: GNSS by
   default, pressure altitude if GNSS is missing or invalid. The other altitude is reconstructed with an
   offset that is affine in time (§ 6.2).

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">
+  <title>Geometry of the IGC frame (WGS84 geodetic) and of the compact frame (local stereographic plane)</title>
+  <style>
+    text { fill: #15242b; }
+    .m { fill: #58696f; }
+    .h { font-size: 15px; font-weight: bold; }
+    .tag { font-size: 11px; letter-spacing: 1px; }
+    .thin { stroke: #15242b; stroke-width: 1; fill: none; }
+    .dash { stroke: #58696f; stroke-width: 1; stroke-dasharray: 4 4; fill: none; }
+    .body { stroke: #15242b; stroke-width: 1.6; fill: none; }
+    .ray { stroke: #9fb0b6; stroke-width: 1; fill: none; }
+    .arc { stroke: #15242b; stroke-width: 4; fill: none; }
+    .acc { stroke: #0b7285; fill: none; }
+    .tacc { fill: #0b7285; font-weight: bold; }
+    .dacc { fill: #0b7285; }
+    .dfg { fill: #15242b; }
+  </style>
+  <rect width="760" height="440" fill="#ffffff"/>
+
+  <text class="m" x="380" y="20" text-anchor="middle">Meridian cross-sections through the flight origin O. Flight extent and ellipsoid flattening are exaggerated.</text>
+
+  <!-- Panel 1: IGC, WGS84 geodetic -->
+  <g transform="translate(10,40)">
+    <text class="tag m" x="170" y="14" text-anchor="middle">IGC</text>
+    <text class="h" x="170" y="34" text-anchor="middle">WGS84 geodetic (φ, λ, h)</text>
+    <g transform="translate(0,30)">
+      <line class="dash" x1="30" y1="160" x2="290" y2="160"/>
+      <line class="dash" x1="160" y1="60" x2="160" y2="260"/>
+      <ellipse class="body" cx="160" cy="160" rx="110" ry="80"/>
+      <line class="dash" x1="193.3" y1="160" x2="230.7" y2="98.7"/>
+      <line class="acc" stroke-width="2.5" x1="230.7" y1="98.7" x2="250.5" y2="66.3"/>
+      <path class="thin" d="M215.3 160 A22 22 0 0 0 204.8 141.2"/>
+      <circle class="dfg" cx="160" cy="160" r="2.5"/>
+      <circle class="dfg" cx="230.7" cy="98.7" r="2.5"/>
+      <circle class="dacc" cx="250.5" cy="66.3" r="4"/>
+      <text x="222" y="150">φ</text>
+      <text class="tacc" x="232" y="80" text-anchor="end">h</text>
+      <text x="258" y="62">fix P</text>
+      <text class="m" x="100" y="175">a</text>
+      <text class="m" x="153" y="118" text-anchor="end">b</text>
+      <text class="m" x="160" y="50" text-anchor="middle">polar axis</text>
+      <text class="m" x="276" y="175">equator</text>
+      <text class="m" x="160" y="282" text-anchor="middle">the normal does not pass through the centre</text>
+    </g>
+    <text class="m" x="170" y="346" text-anchor="middle">Curvilinear coordinates on the ellipsoid.</text>
+    <text class="m" x="170" y="362" text-anchor="middle">φ: angle of the normal, λ: longitude,</text>
+    <text class="m" x="170" y="378" text-anchor="middle">h: height along the normal.</text>
+  </g>
+
+  <!-- Panel 2: compact, local stereographic -->
+  <g transform="translate(370,40)">
+    <text class="tag tacc" x="170" y="14" text-anchor="middle">COMPACT</text>
+    <text class="h" x="170" y="34" text-anchor="middle">Local stereographic plane (x, y, z)</text>
+    <g transform="translate(0,30)">
+      <line class="dash" x1="40" y1="160" x2="280" y2="160"/>
+      <line class="dash" x1="160" y1="40" x2="160" y2="280"/>
+      <circle class="body" cx="160" cy="160" r="100"/>
+      <line class="dash" x1="160" y1="160" x2="230.7" y2="89.3"/>
+      <path class="thin" d="M184 160 A24 24 0 0 0 177 143"/>
+      <line class="thin" x1="174.1" y1="32.7" x2="287.3" y2="145.9"/>
+      <line class="ray" x1="89.3" y1="230.7" x2="249.3" y2="107.9"/>
+      <line class="ray" x1="89.3" y1="230.7" x2="212.1" y2="70.7"/>
+      <path class="arc" d="M246.6 110 A100 100 0 0 0 210 73.4"/>
+      <line class="acc" stroke-width="4" x1="212.1" y1="70.7" x2="249.3" y2="107.9"/>
+      <circle class="dacc" cx="230.7" cy="89.3" r="4"/>
+      <circle class="dfg" cx="89.3" cy="230.7" r="3"/>
+      <text x="192" y="151">φ₀</text>
+      <text x="209" y="127">R₀</text>
+      <text class="tacc" x="242" y="82">O (lat0, lon0)</text>
+      <text class="m" x="182" y="28">y (north)</text>
+      <text class="m" x="293" y="150">tangent plane</text>
+      <text class="m" x="80" y="250" text-anchor="end">O′ (antipode)</text>
+      <text class="m" x="160" y="290" text-anchor="middle">x (east) points towards the reader</text>
+    </g>
+    <text class="m" x="170" y="346" text-anchor="middle">Each fix is projected from O′ onto the plane tangent at O.</text>
+    <text class="m" x="170" y="362" text-anchor="middle">Euclidean metres, scale k = 1 + d²/4R₀² (d: distance to O).</text>
+    <text class="m" x="170" y="378" text-anchor="middle">Conformal: a circle stays a circle. z = h, unchanged.</text>
+  </g>
+</svg>
