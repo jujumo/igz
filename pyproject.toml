@@ -1,0 +1,29 @@
+[project]
+name = "flightcompact"
+version = "0.1.0"
+description = "Représentation compacte de vols de parapente (IGC <-> .fc)"
+authors = [
+    { name = "jmorat", email = "ju.jumo@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.4.6",
+    "zstandard>=0.25.0",
+]
+
+[project.optional-dependencies]
+plot = [
+    "matplotlib>=3.11.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.3,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
