@@ -1,4 +1,4 @@
-"""IGZ -> KML export: segments as lines, spirals as drifting cylinders, colour-coded speeds.
+"""IGZ -> KML export: segments as tubes, spirals as drifting cylinders, colour-coded speeds.
 
 Optionally overlaid with the original IGC track and the track reconstructed from the model.
 """
@@ -67,6 +67,40 @@ def _line(geo, xyz, colour: str, width: float) -> str:
             f"{geo.coords(xyz[:, 0], xyz[:, 1], xyz[:, 2])}</coordinates></LineString>")
 
 
+def _tube(geo, a, b, r: float) -> str:
+    """Segment ``a -> b`` as a tube of radius ``r`` around its axis (quads between two rings)."""
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    d = b - a
+    h = float(np.hypot(d[0], d[1]))
+    axis = (f"<LineString><altitudeMode>absolute</altitudeMode><coordinates>"
+            f"{geo.coords([a[0], b[0]], [a[1], b[1]], [a[2], b[2]])}</coordinates></LineString>")
+    if h == 0:
+        return "<MultiGeometry>" + axis + "</MultiGeometry>"
+    e = d / np.linalg.norm(d)
+    n1 = np.array([-d[1] / h, d[0] / h, 0.0])  # horizontal, across the leg
+    n2 = np.cross(e, n1)  # upwards, across the leg
+    ang = np.linspace(0, 2 * np.pi, RING + 1)
+    off = r * (np.cos(ang)[:, None] * n1 + np.sin(ang)[:, None] * n2)
+    rings = []
+    for c in (a, b):
+        pts = c + off
+        lat, lon = geo.proj.inverse(pts[:, 0], pts[:, 1])
+        rings.append([(lo, la, z) for la, lo, z in zip(lat, lon, pts[:, 2])])
+    polys = []
+    for j in range(RING):
+        q = [rings[0][j], rings[0][j + 1], rings[1][j + 1], rings[1][j], rings[0][j]]
+        c = " ".join(f"{x:.6f},{y:.6f},{z:.1f}" for x, y, z in q)
+        polys.append(f"<Polygon><altitudeMode>absolute</altitudeMode><outerBoundaryIs><LinearRing>"
+                     f"<coordinates>{c}</coordinates></LinearRing></outerBoundaryIs></Polygon>")
+    return "<MultiGeometry>" + axis + "".join(polys) + "</MultiGeometry>"
+
+
+def _style(col: str) -> str:
+    """Opaque line and translucent wall in colour ``col`` (aabbggrr)."""
+    return (f"<Style><LineStyle><color>ff{col[2:]}</color><width>2</width></LineStyle>"
+            f"<PolyStyle><color>99{col[2:]}</color><outline>0</outline></PolyStyle></Style>")
+
+
 def _cylinder(geo, sp: SpiralPiece, k: int) -> str:
     """Wall of the cylinder of spiral leg ``k`` as quads between rings, plus its axis."""
     g = sp.legs[k]
@@ -106,9 +140,9 @@ def _folder(flight: Flight, geo: _Geo, tl: Timeline, name: str, visible: bool, c
             g = p.leg
             n += 1
             col = colour_of(g, False)
-            width = float(np.clip(2 + g.dev_mean / 5, 2, 8))
+            r = max(float(g.dev_mean), 1.0)
             out.append(f"<Placemark><name>segment {n}</name>{vis}<description>{_table(_leg_rows(g, 'segment'))}"
-                       f"</description>{_line(geo, [p.a, p.b], col, width)}</Placemark>")
+                       f"</description>{_style(col)}{_tube(geo, p.a, p.b, r)}</Placemark>")
         elif isinstance(p, SpiralPiece):
             k0 = p.knots_xyz[0]
             entry = np.array([[k0[0] - p.entry[0], k0[1] - p.entry[1], k0[2]], k0])
@@ -117,8 +151,7 @@ def _folder(flight: Flight, geo: _Geo, tl: Timeline, name: str, visible: bool, c
             for k, g in enumerate(p.legs):
                 n += 1
                 col = colour_of(g, True)
-                style = (f"<Style><LineStyle><color>ff{col[2:]}</color><width>2</width></LineStyle>"
-                         f"<PolyStyle><color>99{col[2:]}</color><outline>0</outline></PolyStyle></Style>")
+                style = _style(col)
                 out.append(f"<Placemark><name>spiral {n}</name>{vis}<description>"
                            f"{_table(_leg_rows(g, 'spiral'))}</description>{style}{_cylinder(geo, p, k)}"
                            f"</Placemark>")

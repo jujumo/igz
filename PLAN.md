@@ -25,7 +25,7 @@ src/flightcompact/
   reconstruct.py  IGZ -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
   metrics.py      similarity metrics, score S (FORMAT § 9)
   query.py        distance from a flight to a point, on the legs
-  kml.py          IGZ -> KML export: segments as lines, spirals as cylinders, colour-coded speeds
+  kml.py          IGZ -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
   plot.py         PNG of original vs model (matplotlib)
   cli.py          igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near | bench
 tests/
