@@ -146,43 +146,51 @@ class SpiralPiece:
                 np.interp(t, self.knots_t, self.knots_xyz[:, 1]),
                 np.interp(t, self.knots_t, self.knots_xyz[:, 2]))
 
+    def radii(self) -> np.ndarray:
+        """Turn radius of each leg: ``dev_mean`` capped to ``v_max / ω`` (FORMAT § 8)."""
+        omega = abs(self._sweep()[1]) / max(self.tb - self.ta, 1)
+        r = np.array([float(g.dev_mean) for g in self.legs])
+        if omega > 0:
+            r = np.minimum(r, np.array([g.v_max * 0.5 for g in self.legs]) / omega)
+        return r
+
+    def _sweep(self) -> tuple[float, float]:
+        """Start angle and signed angle swept by the synthesised glider."""
+        ex, ey = self.entry
+        ox, oy = self.exit
+        th_in = float(np.arctan2(-ey, -ex)) if (ex or ey) else 0.0
+        th_out = float(np.arctan2(oy, ox)) if (ox or oy) else th_in
+        base = th_out - th_in
+        k = np.round((2 * np.pi * self.quarter_turns / 4.0 - base) / (2 * np.pi))
+        return th_in, base + 2 * np.pi * k
+
     def glider(self, t):
         """Synthesised glider position around the centre (FORMAT § 8)."""
         t = np.asarray(t, dtype=np.float64)
         cx, cy, cz = self.centre(t)
-        q = self.quarter_turns / 4.0
         dur = max(self.tb - self.ta, 1)
-        ex, ey = self.entry
-        ox, oy = self.exit
-        r_in = float(np.hypot(ex, ey)) or float(self.legs[0].dev_mean)
-        r_out = float(np.hypot(ox, oy)) or float(self.legs[-1].dev_mean)
-        th_in = np.arctan2(-ey, -ex) if (ex or ey) else 0.0
-        th_out = np.arctan2(oy, ox) if (ox or oy) else th_in
-        target = 2 * np.pi * q
-        base = th_out - th_in
-        k = np.round((target - base) / (2 * np.pi))
-        delta = base + 2 * np.pi * k
+        th_in, delta = self._sweep()
         th = th_in + delta * (t - self.ta) / dur
-        period = dur / max(abs(q), 0.25)
-        kt = [float(self.ta)]
-        kr = [r_in]
+        # radius: per-leg realistic radius, blended between leg middles
         tt = self.knots_t
-        for i, g in enumerate(self.legs):
-            kt.append((tt[i] + tt[i + 1]) / 2.0)
-            kr.append(float(g.dev_mean))
-        kt.append(float(self.tb))
-        kr.append(r_out)
-        q4 = min(period / 4.0, dur / 2.0)
-        if len(self.legs):
-            kt.insert(1, self.ta + q4)
-            kr.insert(1, float(self.legs[0].dev_mean))
-            kt.insert(-1, self.tb - q4)
-            kr.insert(-1, float(self.legs[-1].dev_mean))
-        order = np.argsort(kt, kind="stable")
-        kt = np.asarray(kt)[order]
-        kr = np.asarray(kr)[order]
-        r = np.interp(t, kt, kr)
-        return cx + r * np.cos(th), cy + r * np.sin(th), cz
+        kt = (tt[:-1] + tt[1:]) / 2.0
+        radii = self.radii()
+        r = np.interp(t, kt, radii)
+        px, py = cx + r * np.cos(th), cy + r * np.sin(th)
+        # radial offsets reaching the ends of the entry and exit links
+        q4 = min(dur / max(abs(delta) / (np.pi / 2), 1.0), dur / 2.0)
+        th_out = th_in + delta
+        for link, t_end, angle, r_end, g, sign in ((self.entry, self.ta, th_in, radii[0], self.legs[0], 1),
+                                                  (self.exit, self.tb, th_out, radii[-1], self.legs[-1], -1)):
+            if not (link[0] or link[1]):
+                continue
+            off = float(np.hypot(*link)) - r_end
+            v = max((g.v_min + g.v_max) * 0.25, 1.0)
+            fade = float(np.clip(abs(off) / v, q4, dur / 2.0))
+            w = np.clip(1.0 - sign * (t - t_end) / fade, 0.0, 1.0)
+            px = px + w * off * np.cos(angle)
+            py = py + w * off * np.sin(angle)
+        return px, py, cz
 
 
 @dataclass

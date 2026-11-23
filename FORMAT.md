@@ -417,8 +417,15 @@ synthesises a plausible spiral, deterministically:
 - centre and altitude follow the legs;
 - the angle starts from that of the entry link, ends at that of the exit link, and varies linearly in
   time while making the number of turns closest to `Σ turns`, in the direction of `turns`;
-- the distance to the centre is `dev_mean` of the current leg, blended linearly over a quarter turn with
-  the lengths of the entry and exit links, and between legs.
+- the turn radius of each leg is `dev_mean`, capped to a realistic value for the turn rate of the run:
+  `r ≤ v_max / ω`, with `ω` the angular rate of the synthesised spiral (angle swept / duration of the run)
+  and `v_max` the maximum ground speed of the leg, so that circling never needs a speed the leg did not reach (`dev_mean` absorbs the
+  part of a run where the glider leaves the thermal, which would otherwise widen the circle);
+- the radius is blended linearly between legs (at the middle of each leg);
+- the entry and exit links fix the position at the start and the end of the run: the gap between
+  that position and the circle is a radial offset, fading out linearly from the entry (fading in to the
+  exit) over a quarter turn, or longer if needed so that the offset is covered at the mean ground speed
+  of the leg, at most half the run.
 
 The reconstructed track is continuous, but its angular position is arbitrary: inside a spiral it must
 not be compared point by point with the original (§ 9).
