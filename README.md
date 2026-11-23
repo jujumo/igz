@@ -30,9 +30,11 @@ The format, its guarantees and the similarity metrics used to evaluate the loss 
 
 ![Original, compact and reconstructed tracks in Google Earth](docs/google_earth.jpg)
 
-*A flight in Google Earth (`igz kml flight.igz --igc flight.igc --reconstructed --no-segments --kmz`):
-the original IGC track in red, the IGZ model as its thermal cylinders (radius: mean turn radius; axis:
-drift of the spiral centre; colour: climb rate), and the track reconstructed from the model in blue.*
+*A flight in Google Earth (`igz kml flight.igz --igc flight.igc --reconstructed --kmz`): the original
+IGC track in red; the IGZ model as tubes for the segments (radius: mean lateral deviation) and
+cylinders for the thermals (radius: mean turn radius; axis: drift of the spiral centre), coloured by
+vertical speed; and the track reconstructed from the model in blue, with corners rounded and U-turns
+drawn as racket loops.*
 
 ## Install
 
