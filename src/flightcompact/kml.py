@@ -93,11 +93,15 @@ def _cylinder(geo, sp: SpiralPiece, k: int) -> str:
     return "<MultiGeometry>" + axis + "".join(polys) + "</MultiGeometry>"
 
 
-def _folder(flight: Flight, geo: _Geo, tl: Timeline, name: str, visible: bool, colour_of) -> str:
+def _folder(flight: Flight, geo: _Geo, tl: Timeline, name: str, visible: bool, colour_of,
+            segments: bool = True) -> str:
+    """One colouring of the model; with ``segments`` false, only the spiral cylinders are drawn."""
     out = [f"<Folder><name>{escape(name)}</name><visibility>{int(visible)}</visibility>"]
     vis = f"<visibility>{int(visible)}</visibility>"
     n = 0
     for p in tl.pieces:
+        if not segments and not isinstance(p, SpiralPiece):
+            continue
         if isinstance(p, SegmentPiece):
             g = p.leg
             n += 1
@@ -108,7 +112,8 @@ def _folder(flight: Flight, geo: _Geo, tl: Timeline, name: str, visible: bool, c
         elif isinstance(p, SpiralPiece):
             k0 = p.knots_xyz[0]
             entry = np.array([[k0[0] - p.entry[0], k0[1] - p.entry[1], k0[2]], k0])
-            out.append(f"<Placemark><name>link</name>{vis}{_line(geo, entry, 'ff9a9a9a', 1)}</Placemark>")
+            if segments:
+                out.append(f"<Placemark><name>link</name>{vis}{_line(geo, entry, 'ff9a9a9a', 1)}</Placemark>")
             for k, g in enumerate(p.legs):
                 n += 1
                 col = colour_of(g, True)
@@ -119,7 +124,8 @@ def _folder(flight: Flight, geo: _Geo, tl: Timeline, name: str, visible: bool, c
                            f"</Placemark>")
             k1 = p.knots_xyz[-1]
             ex = np.array([k1, [k1[0] + p.exit[0], k1[1] + p.exit[1], k1[2]]])
-            out.append(f"<Placemark><name>link</name>{vis}{_line(geo, ex, 'ff9a9a9a', 1)}</Placemark>")
+            if segments:
+                out.append(f"<Placemark><name>link</name>{vis}{_line(geo, ex, 'ff9a9a9a', 1)}</Placemark>")
         elif isinstance(p, RawPiece):
             dt = max(p.tb - p.ta, 1)
             d = p.xyz[-1] - p.xyz[0]
@@ -151,9 +157,10 @@ def _track(track: Track, alt_baro_ref: bool, name: str, colour: str, width: floa
 
 
 def to_kml(flight: Flight, vz_range=(-3.0, 5.0), v_range=(0.0, 60.0), name: str = "flight",
-           original: Track | None = None, reconstructed: bool = False) -> str:
-    """KML of the model; ``original`` (the source IGC track) and ``reconstructed`` (the track rebuilt
-    from the model at 1 s) are added as separate lines that can be toggled to compare them."""
+           original: Track | None = None, reconstructed: bool = False, segments: bool = True) -> str:
+    """KML of the model; ``original`` (the source IGC track, red) and ``reconstructed`` (the track
+    rebuilt from the model at 1 s, blue) are added as separate lines that can be toggled to compare
+    them. With ``segments`` false, the model is drawn as its spiral cylinders only."""
     tl = Timeline(flight)
     geo = _Geo(flight)
     vstops = _scaled(VERTICAL, *vz_range)
@@ -178,18 +185,18 @@ def to_kml(flight: Flight, vz_range=(-3.0, 5.0), v_range=(0.0, 60.0), name: str 
             + "<p>Horizontal speed</p>" + _legend(hstops, "km/h") + "]]>")
     overlays = ""
     if original is not None:
-        overlays += _track(original, flight.alt_baro_ref, "Original IGC track", "ffff00ff", 1.5, True)
+        overlays += _track(original, flight.alt_baro_ref, "Original IGC track", "ff0000ff", 1.5, True)
     if reconstructed:
         overlays += _track(to_track(flight, period=1), flight.alt_baro_ref, "Reconstructed track",
-                           "ffffffff", 1.5, False)
+                           "ffff0000", 1.5, True)
     return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
             "<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document>"
             f"<name>{escape(name)}</name><description>{desc}</description>"
             "<Style id=\"radio\"><ListStyle><listItemType>radioFolder</listItemType></ListStyle></Style>"
             + overlays
             + "<Folder><name>IGZ model</name><styleUrl>#radio</styleUrl>"
-            + _folder(flight, geo, tl, "Vertical speed", True, by_vz)
-            + _folder(flight, geo, tl, "Horizontal speed", False, by_v)
+            + _folder(flight, geo, tl, "Vertical speed", True, by_vz, segments)
+            + _folder(flight, geo, tl, "Horizontal speed", False, by_v, segments)
             + "</Folder></Document></kml>\n")
 
 

@@ -165,7 +165,8 @@ def cmd_kml(a):
         inp = Path(name)
         flight = decode_flight(inp.read_bytes())
         kw = dict(vz_range=tuple(a.vz_range), v_range=tuple(a.v_range), name=inp.stem,
-                  original=read_igc(a.igc) if a.igc else None, reconstructed=a.reconstructed)
+                  original=read_igc(a.igc) if a.igc else None, reconstructed=a.reconstructed,
+                  segments=not a.no_segments)
         out = _out(inp, a.output, a.out_dir, ".kmz" if a.kmz else ".kml", many)
         if a.kmz:
             out.write_bytes(to_kmz(flight, **kw))
@@ -348,7 +349,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--kmz", action="store_true", help="write a zipped KMZ")
     p.add_argument("--igc", help="overlay the original IGC track (single input only)")
     p.add_argument("--reconstructed", action="store_true",
-                   help="overlay the track reconstructed from the model (hidden by default)")
+                   help="overlay the track reconstructed from the model")
+    p.add_argument("--no-segments", action="store_true",
+                   help="draw the model as its spiral cylinders only (segments, links and raw fixes omitted)")
     p.add_argument("--vz-range", nargs=2, type=float, default=(-3.0, 5.0), metavar=("MIN", "MAX"),
                    help="vertical speed scale, m/s (default -3 5)")
     p.add_argument("--v-range", nargs=2, type=float, default=(0.0, 60.0), metavar=("MIN", "MAX"),

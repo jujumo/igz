@@ -28,12 +28,11 @@ format designed for machine-learning methods rather than for flight validation.
 The format, its guarantees and the similarity metrics used to evaluate the loss are specified in
 [FORMAT.md](FORMAT.md).
 
-![IGZ model and original IGC track in Google Earth](docs/google_earth.jpg)
+![Original, compact and reconstructed tracks in Google Earth](docs/google_earth.jpg)
 
-*A flight in Google Earth (`igz kml flight.igz --igc flight.igc --kmz`): the original IGC track in
-magenta, the IGZ model coloured by vertical speed (blue: sink, yellow to red: climb). Glides are
-straight segments; thermals are cylinders whose radius is the mean turn radius and whose axis follows
-the drift of the spiral centre.*
+*A flight in Google Earth (`igz kml flight.igz --igc flight.igc --reconstructed --no-segments --kmz`):
+the original IGC track in red, the IGZ model as its thermal cylinders (radius: mean turn radius; axis:
+drift of the spiral centre; colour: climb rate), and the track reconstructed from the model in blue.*
 
 ## Install
 
@@ -87,7 +86,7 @@ igz eval flight.igc flight.igz                             # similarity metrics,
 igz inspect flight.igz --legs                              # header, statistics, legs
 igz plot flight.igc flight.igz -o flight.png               # original vs model (matplotlib)
 igz kml flight.igz --kmz                                   # Google Earth: cylinders, speed colours
-igz kml flight.igz --igc flight.igc --reconstructed --kmz  # same, overlaid with the original and rebuilt tracks
+igz kml flight.igz --igc flight.igc --reconstructed --no-segments --kmz  # original (red), cylinders, rebuilt (blue)
 igz pack out/*.igz -o corpus.igzpack                       # archive with shared zstd dictionary
 igz pack new/*.igz -o corpus.igzpack --append
 igz ls corpus.igzpack                                      # list flights
