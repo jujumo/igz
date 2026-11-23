@@ -22,12 +22,13 @@ src/flightcompact/
   codec.py        .igz binary serialisation (varints, CRC)
   pack.py         .igzpack archive (zstd dictionary, index)
   baseline.py     lossless baseline (deltas + zstd)
+  benchmark.py    igz-bench sweep | corpus: rate-distortion sweep; storage over a corpus vs IGC and lossless packs
   reconstruct.py  IGZ -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
   metrics.py      similarity metrics, score S (FORMAT § 9)
   query.py        distance from a flight to a point, on the legs
   kml.py          IGZ -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
   plot.py         PNG of original vs model (matplotlib)
-  cli.py          igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near | bench
+  cli.py          igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near
 tests/
 data/samples/     sample tracks (not in git)
 ```
@@ -42,14 +43,17 @@ data/samples/     sample tracks (not in git)
 | **M3** | `preprocess.py`, `segment.py`, `igz plot`. | done in code; § 4 thresholds still to be calibrated by eye with `igz plot` |
 | **M4** | `fit.py`, `RAW` fallback. | done: no violation on the 38 samples, at 0.5× to 4× the default tolerances |
 | **M5** | `model.py`, `codec.py`, IGC reconstruction. | done |
-| **M6** | `pack.py`, full CLI, rate–distortion bench. | done: `igz bench`, measured sizes in FORMAT § 6.5; `FORMAT.md` v1 not frozen yet |
+| **M6** | `pack.py`, full CLI, rate–distortion bench. | done: `igz-bench sweep`, measured sizes in FORMAT § 6.5; `FORMAT.md` v1 not frozen yet |
 | **M7** | `kml.py`, `igz kml`. | done in code; to be checked by eye in Google Earth |
+| **M8** | `benchmark.py`, `igz-bench corpus`. | done in code, checked on 10 samples; to be run on ~1000 flights (± 5 % on the IGC/IGZ ratio), corpus from `scripts/fetch_corpus.py` |
 
 Next steps: calibrate the § 4 thresholds and the § 9 scales on a larger corpus, reduce the number of
 segment legs in active air (the main cost), then freeze `FORMAT.md` v1.
 
-Mass downloading of tracks is out of scope: it depends on the terms of use of the source sites and will
-plug into `igz encode` / `igz pack`.
+Corpus download lives outside the package, in `scripts/fetch_corpus.py`: one `Provider` subclass per
+flight database (FFVL CFD first; XContest and others to come), random sampling over seasons, sequential
+requests spaced by the site's crawl delay, resumable through `manifest.csv`. Only for sites whose
+operator has agreed to it.
 
 ## KML export
 

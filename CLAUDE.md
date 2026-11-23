@@ -16,6 +16,8 @@ Specification in [FORMAT.md](FORMAT.md), modules and milestones in [PLAN.md](PLA
 - `src/flightcompact/`: package (`src/` layout); module roles in PLAN.md.
 - `tests/`: pytest.
 - `scripts/fetch_samples.sh`: downloads the sample IGC tracks into `data/samples/`.
+- `scripts/fetch_corpus.py`: samples IGC tracks from flight databases (one `Provider` per site) into
+  `data/corpus/<provider>/`; needs the operator's agreement, never run it unasked.
 - `data/`: local data, git-ignored; also used for temporary renders.
 - `docs/`: SVG figures referenced by FORMAT.md; `scripts/make_example_figure.py` regenerates
   `docs/example_flight.svg`.
@@ -26,8 +28,9 @@ Local conda environment in `.conda/` (git-ignored):
 
 ```sh
 conda create -p ./.conda python=3.12 pip && ./.conda/bin/python -m pip install -e ".[plot]" pytest
-./.conda/bin/python -m pytest          # 145 tests, ~40 s with the samples
+./.conda/bin/python -m pytest          # 161 tests, ~55 s with the samples
 ./.conda/bin/igz --help
+./.conda/bin/igz-bench --help          # sweep (rate-distortion), corpus (storage benchmark)
 bash scripts/fetch_samples.sh          # sample tracks into data/samples/
 ```
 

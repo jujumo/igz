@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 igz = "flightcompact.cli:main"
+igz-bench = "flightcompact.benchmark:main"
 
 [project.optional-dependencies]
 plot = [

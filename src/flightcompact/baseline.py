@@ -13,7 +13,8 @@ from .codec import Writer
 from .igc import Track
 
 
-def baseline_bytes(track: Track, level: int = 19) -> bytes:
+def baseline_raw(track: Track) -> bytes:
+    """Delta-coded columns as varints, before entropy coding (to be compressed alone or as a pack)."""
     cols = [
         track.t.astype(np.int64),
         np.round(track.lat * 60000).astype(np.int64),
@@ -31,7 +32,11 @@ def baseline_bytes(track: Track, level: int = 19) -> bytes:
             d = np.diff(d, prepend=0)
         for v in d.tolist():
             w.sv(v)
-    return zstandard.ZstdCompressor(level=level).compress(w.bytes())
+    return w.bytes()
+
+
+def baseline_bytes(track: Track, level: int = 19) -> bytes:
+    return zstandard.ZstdCompressor(level=level).compress(baseline_raw(track))
 
 
 def baseline_size(track: Track, level: int = 19) -> int:

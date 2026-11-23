@@ -1,4 +1,4 @@
-"""Command-line interface: ``igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near | bench``."""
+"""Command-line interface: ``igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near``."""
 
 from __future__ import annotations
 
@@ -256,48 +256,6 @@ def cmd_near(a):
         print(f"{name:32s} {verdict:5s} {ap.distance:8.0f} m ± {ap.margin:.0f}  at t+{ap.t:.0f} s ({ap.kind})")
 
 
-def cmd_bench(a):
-    factors = [float(v) for v in a.sweep.split(",")]
-    rows = []
-    for name in a.inputs:
-        p = Path(name)
-        tr = read_igc(p)
-        base = baseline_size(tr)
-        for f in factors:
-            par = Params(eps_xt=max(1, round(a.eps_xt * f)), eps_at=max(1, round(a.eps_at * f)),
-                         eps_v=max(1, round(a.eps_v * f)))
-            t = time.time()
-            flight, prep = encode_track(tr, par)
-            size = len(encode_flight(flight))
-            m = evaluate(flight, prep, par)
-            hours = max(prep.t[-1], 1) / 3600
-            rows.append(dict(file=p.name, factor=f, eps_xt=par.eps_xt, eps_at=par.eps_at, eps_v=par.eps_v,
-                             igc=p.stat().st_size, baseline=base, igz=size, bytes_per_hour=size / hours,
-                             vs_igc=p.stat().st_size / size, vs_baseline=base / size,
-                             S=m["S"], vert_rms=m.get("vert_rms", 0), horiz_rms=m.get("horiz_rms", 0),
-                             frechet=m["frechet"], vario_rmse=m["vario_rmse"],
-                             spiral_iou=m["spiral_iou"], violations=int(m["violations"]),
-                             seconds=time.time() - t))
-            r = rows[-1]
-            print(f"{r['file'][:28]:28s} x{f:<4g} {size:7d} B {r['bytes_per_hour']:7.0f} B/h "
-                  f"igc/{r['vs_igc']:5.0f} base/{r['vs_baseline']:5.2f} S {r['S']:.3f} "
-                  f"vert {r['vert_rms']:5.1f} horiz {r['horiz_rms']:5.1f} viol {r['violations']}", flush=True)
-    if a.csv:
-        import csv
-
-        with open(a.csv, "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
-    print("\nfactor  igz_bytes  baseline/igz  igc/igz  mean S  violations")
-    for f in factors:
-        sel = [r for r in rows if r["factor"] == f]
-        igz = sum(r["igz"] for r in sel)
-        print(f"x{f:<6g} {igz:10d} {sum(r['baseline'] for r in sel) / igz:12.2f} "
-              f"{sum(r['igc'] for r in sel) / igz:8.0f} {sum(r['S'] for r in sel) / len(sel):7.3f} "
-              f"{sum(r['violations'] for r in sel):10d}")
-
-
 # --------------------------------------------------------------------------- parser
 
 
@@ -383,13 +341,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--radius", type=float, default=1000.0, help="m (default %(default)s)")
     p.add_argument("--all", action="store_true", help="also list flights that do not pass")
     p.set_defaults(func=cmd_near)
-
-    p = sub.add_parser("bench", help="size and metrics per flight, sweeping the tolerances")
-    p.add_argument("inputs", nargs="+", help=".igc files")
-    _tol_args(p)
-    p.add_argument("--sweep", default="1", help="tolerance multipliers, e.g. 0.5,1,2,4")
-    p.add_argument("--csv", help="write the per-flight table")
-    p.set_defaults(func=cmd_bench)
     return ap
 
 

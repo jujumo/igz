@@ -365,7 +365,7 @@ After a `RAW` element the current state is its last fix.
 ### 6.5 Size
 
 A segment or spiral leg costs 11 to 15 bytes (6 of which are performance figures), a link 3 to 5.
-Measured on the 38 sample tracks (`igz bench data/samples/*/*.igc --sweep 0.5,1,2,4`), no bound
+Measured on the 38 sample tracks (`igz-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4`), no bound
 violation at any setting:
 
 | Tolerances (`eps_xt`/`eps_at`/`eps_v`, m) | Median bytes per flight hour | Total vs IGC | Total vs lossless baseline | Median RMS error, vertical / horizontal (segments) |

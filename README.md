@@ -94,7 +94,8 @@ igz pack new/*.igz -o corpus.igzpack --append
 igz ls corpus.igzpack                                      # list flights
 igz unpack corpus.igzpack -d out/ --name some-flight       # random access
 igz near corpus.igzpack --lat 45.80 --lon 6.21 --radius 500   # flights passing near a point
-igz bench data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
+igz-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
+igz-bench corpus data/corpus -o data/benchmark/run1                     # storage vs IGC and lossless packs
 ```
 
 `igz near` answers `yes`, `no` or `maybe` from the legs and the guaranteed tolerances, without
