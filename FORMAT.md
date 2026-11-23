@@ -193,7 +193,7 @@ leaves the circle 30 m east of the centre, heading north.
 
 Metadata: pilot `A. Pilot` and glider `Ozone Zeno`; date 2026-07-12, `t0` = 12:00:00 UTC.
 
-Size: 49 bytes for the `PATH` element, 35 for the header, 4 for the CRC — **88 bytes** without metadata
+Size: 49 bytes for the `PATH` element, 33 for the header (element count included), 4 for the CRC — **86 bytes** without metadata
 (the two names above add 23), against about
 13 kB. This idealised flight is far smoother than a real one; see § 6.5 for realistic expectations.
 
@@ -250,9 +250,13 @@ hence the gap between the actual speed and the constant speed of the leg.
 
 ### 5.2 Spiral (`turns ≠ 0`)
 
-The same inequalities apply, not to the fixes, but to the **sliding centre**: let `T = dt/|turns|` be
-the period of one turn; `p̄(t_i)` is the mean of the original positions over the window
-`[t_i − T/2, t_i + T/2]`, defined only if the window fits inside the run of spirals.
+The same inequalities apply, not to the fixes, but to the **sliding centre** `p̄(t_i)`: the
+time-weighted mean of the original positions over **one full turn of heading** centred on the fix, i.e.
+over `[t_lo, t_hi]` where the unwrapped heading of the original track equals `H_i − π` and `H_i + π`
+(positions and heading linear between fixes, heading made monotonic in the direction of the run).
+`p̄(t_i)` is defined only if that window fits inside the run of spirals. Synchronising the window on the
+heading rather than on a fixed period removes the oscillation a non-integer number of turns would cause
+when the turn rate varies.
 
 ```
 cross-track and along-track deviation of p̄(t_i) from the leg   ≤ eps_xt, eps_at   (fixes where p̄ is defined)
@@ -347,8 +351,10 @@ Each element starts with one byte: bits 0–2 = type (§ 3.3), bits 3–7 reserv
 | Field | Type | Description |
 |---|---|---|
 | `n` | `uv` | number of fixes, ≥ 1 |
-| per fix: `dt` | `uv` | time since the previous fix, s |
-| `ddx`, `ddy`, `ddz` | 3 × `sv` | second-order delta: `d_i − d_{i−1}`, with `d_i = p_i − p_{i−1}` and `d_0 = 0` at the start of the element |
+| per fix: `dt` | `uv` | time since the previous fix (or since the current state for the first one), s |
+| `ddx`, `ddy`, `ddz` | 3 × `sv` | second-order delta `d_i − d_{i−1}`, with `d_i = p_i − p_{i−1}`, `p_0` the current state before the element and `d_0 = 0` |
+
+After a `RAW` element the current state is its last fix.
 
 **`GAP` (3)**: `dt` (`uv`), `dx`, `dy`, `dz` (3 × `sv`). **`GROUND` (0)**: `dt` (`uv`).
 
@@ -356,12 +362,23 @@ Each element starts with one byte: bits 0–2 = type (§ 3.3), bits 3–7 reserv
 
 `crc32` (`u32le`): CRC-32 (IEEE polynomial) of all preceding bytes.
 
-### 6.5 Expected size
+### 6.5 Size
 
-Estimates, to be confirmed by measurement: a leg costs 11 to 15 bytes (6 of which are performance
-figures), a link 3 to 5. For a 3 h flight at 1 Hz (≈ 400 kB as IGC, ≈ 15–25 kB lossless with deltas +
-zstd), the target is 3 to 6 kB at default tolerances. The lossless baseline is always measured: the
-leg-based format must beat it clearly to justify its loss.
+A segment or spiral leg costs 11 to 15 bytes (6 of which are performance figures), a link 3 to 5.
+Measured on the 38 sample tracks (`igz bench data/samples/*/*.igc --sweep 0.5,1,2,4`), no bound
+violation at any setting:
+
+| Tolerances (`eps_xt`/`eps_at`/`eps_v`, m) | Median bytes per flight hour | Total vs IGC | Total vs lossless baseline | Median RMS error, vertical / horizontal (segments) |
+|---|---|---|---|---|
+| 12 / 25 / 5 | 3 300 | × 47 | × 1.2 | 2.1 m / 7.3 m |
+| **25 / 50 / 10** (default) | **1 800** | **× 81** | **× 2.1** | 4.1 m / 15.6 m |
+| 50 / 100 / 20 | 1 160 | × 135 | × 3.5 | 7.6 m / 34 m |
+| 100 / 200 / 40 | 690 | × 217 | × 5.9 | 14 m / 68 m |
+
+The lossless baseline is the `B` fixes at IGC resolution, second-order deltas, varints and zstd
+(`baseline.py`). Tracks sampled every 3 to 8 s (and sailplane tracks) gain the least: each leg covers
+few fixes, and many fall back to `RAW`. In an archive (§ 7), zstd with a shared dictionary removes a
+further 15–20 %.
 
 ## 7. Corpus archive (`.igzpack`)
 
@@ -373,10 +390,11 @@ they share a lot of structure. The archive contains:
 | Preamble | magic `IGZP`, version (`u8`) |
 | Dictionary | length (`uv`) then a zstd dictionary trained on a sample of the corpus (length 0 = none) |
 | Blobs | each `.igz` compressed individually with zstd and the dictionary |
-| Index | per flight: offset, size, date, `t0`, duration, origin, bounding box, `src_hash` |
-| Footer | index offset (`u64le`), number of flights (`u32le`), `crc32` of the index |
+| Index | per flight: `name` (`uv` length + UTF-8), `offset`, `size` (compressed), `raw_size`, `date`, `t0`, `duration` (6 × `uv`), `lat0`, `lon0`, bounding box `lat_min`, `lat_max`, `lon_min`, `lon_max` (6 × `sv`, 1/60000°), `src_hash` (8 bytes) |
+| Footer | index offset (`u64le`), number of flights (`u32le`), `crc32` of the index (`u32le`) |
 
-Each flight is compressed independently: **random access** through the index, one flight can be read
+The dictionary is trained when the archive is created (at least 8 flights, otherwise none) and kept
+when flights are appended. Each flight is compressed independently: **random access** through the index, one flight can be read
 without decompressing the others. Appending rewrites only the index and the footer. The index allows
 filtering by date, area or duration without decoding flights, and `src_hash` allows deduplication.
 
@@ -426,8 +444,20 @@ of the original fixes.
 S = exp( − Σ w_i · e_i / τ_i )        S ∈ ]0, 1],   S = 1 for a perfect reconstruction
 ```
 
-The weights `w_i` (summing to 1) and the scales `τ_i` are fixed once and versioned with this document
-*(to be calibrated)*. `S` is for comparing settings; the decision tool remains the **rate–distortion
+The weights `w_i` are equal; the scales `τ_i` *(to be calibrated)* are:
+
+| Metric | `τ` | Metric | `τ` |
+|---|---|---|---|
+| vertical RMS | 5 m | vario RMSE (10 s) | 0.5 m/s |
+| horizontal RMS (segments) | 10 m | ground-speed RMSE (segments) | 1 m/s |
+| Fréchet (segments) | 25 m | heading RMS (segments) | 10° |
+| sliding-centre RMS | 10 m | 1 − spiral IoU | 0.1 |
+| radius error | 5 m | gain error per thermal | 10 m |
+| turn-count error | 0.5 turn | drift error per thermal | 0.3 m/s |
+| distance flown, relative | 2 % | maximum altitude | 10 m |
+
+`S` is computed over the metrics available for the flight (no spiral metric for a flight without
+spiral). `S` is for comparing settings; the decision tool remains the **rate–distortion
 curve**: bytes per flight hour against each metric, sweeping the tolerances.
 
 **Conformance checks** (binary, outside the score):

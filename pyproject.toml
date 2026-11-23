@@ -11,6 +11,9 @@ dependencies = [
     "zstandard>=0.25.0",
 ]
 
+[project.scripts]
+igz = "flightcompact.cli:main"
+
 [project.optional-dependencies]
 plot = [
     "matplotlib>=3.11.2",

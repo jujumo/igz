@@ -13,7 +13,7 @@ Specification in [FORMAT.md](FORMAT.md), modules and milestones in [PLAN.md](PLA
 
 ## Layout
 
-- `src/flightcompact/`: package (`src/` layout).
+- `src/flightcompact/`: package (`src/` layout); module roles in PLAN.md.
 - `tests/`: pytest.
 - `scripts/fetch_samples.sh`: downloads the sample IGC tracks into `data/samples/`.
 - `data/`: local data, git-ignored; also used for temporary renders.
@@ -22,10 +22,15 @@ Specification in [FORMAT.md](FORMAT.md), modules and milestones in [PLAN.md](PLA
 
 ## Commands
 
+Local conda environment in `.conda/` (git-ignored):
+
 ```sh
-uv sync            # or: python -m venv .venv && pip install -e ".[plot]" pytest
-uv run pytest
-bash scripts/fetch_samples.sh
+conda create -p ./.conda python=3.12 pip && ./.conda/bin/python -m pip install -e ".[plot]" pytest
+./.conda/bin/python -m pytest          # 145 tests, ~40 s with the samples
+./.conda/bin/igz --help
+bash scripts/fetch_samples.sh          # sample tracks into data/samples/
 ```
+
+`tests/test_samples.py` runs end to end on every sample and is skipped when `data/samples/` is empty.
 
 Must stay usable on Linux and Windows: pure Python, no shell-only tooling in the package.

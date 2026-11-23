@@ -5,7 +5,7 @@ the specification in [FORMAT.md](FORMAT.md).
 
 ## Technical choices
 
-- `uv` project, `src/` layout, Python ≥ 3.11.
+- `src/` layout, Python ≥ 3.11; local conda environment `.conda/` (or venv, or `uv`), see README.
 - Dependencies: `numpy`, `zstandard`; `pytest`; `matplotlib` optional (plots).
 - In-house IGC parser and writer: small, and we need control over `I` extensions and over writing.
 
@@ -17,14 +17,17 @@ src/flightcompact/
   geo.py          local stereographic projection and its inverse
   preprocess.py   cleaning, gaps, take-off/landing, speed, heading, turn rate, vario
   segment.py      spiral detection (FORMAT § 4)
-  fit.py          constrained 4D polyline (fixes or sliding centre), links, performance figures
-  model.py        Flight / Leg dataclasses, evaluation of p(t), guarantee checking
+  fit.py          encoder: constrained 4D polyline (fixes or sliding centre), links, RAW, figures
+  model.py        Flight / Leg dataclasses, Timeline evaluation, sliding centre, guarantee checking
   codec.py        .igz binary serialisation (varints, CRC)
   pack.py         .igzpack archive (zstd dictionary, index)
   baseline.py     lossless baseline (deltas + zstd)
-  metrics.py      similarity metrics, score, rate–distortion
-  kml.py          IGZ -> KML export: legs as tubes and cylinders, colour-coded speeds
-  cli.py          igz encode | decode | eval | pack | inspect | plot | kml
+  reconstruct.py  IGZ -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
+  metrics.py      similarity metrics, score S (FORMAT § 9)
+  query.py        distance from a flight to a point, on the legs
+  kml.py          IGZ -> KML export: segments as lines, spirals as cylinders, colour-coded speeds
+  plot.py         PNG of original vs model (matplotlib)
+  cli.py          igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near | bench
 tests/
 data/samples/     sample tracks (not in git)
 ```
@@ -35,12 +38,15 @@ data/samples/     sample tracks (not in git)
 |---|---|---|
 | **M0** | Project skeleton. 38 varied public tracks via `scripts/fetch_samples.sh` (test files of `igc-xc-score` and `igc_lib`: a dozen loggers, periods from 1 to 8 s, flights from 0.1 to 11 h, intermediate landings, duplicate fixes, 2 sailplane tracks). | done |
 | **M1** | `FORMAT.md` v0. | done |
-| **M2** | `igc.py`, `geo.py`, `baseline.py`, geometric metrics. | exact IGC ↔ Track round trip; IGC assumptions checked (extensions, period); size of the lossless baseline per flight |
-| **M3** | `preprocess.py`, `segment.py`, `igz plot`. | spirals plotted on all samples, § 4 thresholds calibrated by eye |
-| **M4** | `fit.py`, `RAW` fallback. | § 5 guarantees asserted on all samples |
-| **M5** | `model.py`, `codec.py`, IGC reconstruction. | bit-exact model ↔ bytes round trip; reconstructed IGC readable |
-| **M6** | `pack.py`, full CLI, rate–distortion bench. | per-flight table and curves; `FORMAT.md` v1 frozen |
-| **M7** | `kml.py`, `igz kml`. | KML of every sample opens in Google Earth; spirals and segments readable, colours match the performance figures |
+| **M2** | `igc.py`, `geo.py`, `baseline.py`, geometric metrics. | done: IGC ↔ Track round trip (`LAD`/`LOD`, midnight, date formats); baseline measured |
+| **M3** | `preprocess.py`, `segment.py`, `igz plot`. | done in code; § 4 thresholds still to be calibrated by eye with `igz plot` |
+| **M4** | `fit.py`, `RAW` fallback. | done: no violation on the 38 samples, at 0.5× to 4× the default tolerances |
+| **M5** | `model.py`, `codec.py`, IGC reconstruction. | done |
+| **M6** | `pack.py`, full CLI, rate–distortion bench. | done: `igz bench`, measured sizes in FORMAT § 6.5; `FORMAT.md` v1 not frozen yet |
+| **M7** | `kml.py`, `igz kml`. | done in code; to be checked by eye in Google Earth |
+
+Next steps: calibrate the § 4 thresholds and the § 9 scales on a larger corpus, reduce the number of
+segment legs in active air (the main cost), then freeze `FORMAT.md` v1.
 
 Mass downloading of tracks is out of scope: it depends on the terms of use of the source sites and will
 plug into `igz encode` / `igz pack`.
@@ -52,7 +58,7 @@ fixes, in absolute altitude (`altitudeMode absolute`).
 
 - **Spiral → cylinder.** KML has no cylinder primitive: a spiral is drawn as an oblique cylinder whose
   axis goes from the centre at entry to the centre at exit (drift and climb), radius `dev_mean`. The
-  wall is a set of `Polygon` quads between rings of 24 vertices, one ring per turn plus entry and exit,
+  wall is a set of `Polygon` quads between rings of 20 vertices, one ring per turn plus entry and exit,
   semi-transparent; the axis is drawn as a line.
 - **Segment → line.** A `LineString` from node to node, width growing with `dev_mean` so that the
   deviation band stays visible. Links are drawn thin and grey.
@@ -61,8 +67,9 @@ fixes, in absolute altitude (`altitudeMode absolute`).
     yellow to red; spirals carry the information (climb rate of the thermal);
   - *Horizontal speed*: `(v_min + v_max)/2` on a sequential scale; segments carry the information.
   
-  Scale bounds are options with defaults (−3 to +5 m/s vertical, 0 to 60 km/h horizontal); a
-  `ScreenOverlay` legend shows each scale.
+  The two folders form a radio group. Scale bounds are options (`--vz-range`, `--v-range`, defaults
+  −3 to +5 m/s and 0 to 60 km/h); the legend of both scales is in the document description (a
+  `ScreenOverlay` would need an image file).
 - **Description balloons.** Each leg carries its performance figures (duration, speed and
   vertical-speed ranges, `dev_mean ± dev_std`, number of turns) and the flight carries its metadata.
 - **Size.** One placemark per leg: a 3 h flight gives a few hundred placemarks, well within what
@@ -74,11 +81,16 @@ fixes, in absolute altitude (`altitudeMode absolute`).
   `eps_xt`, `eps_at` and `eps_v` hold, otherwise a node is placed. Nodes are rounded to the metre
   *before* checking (closed loop).
   - segment: applied to the fixes;
-  - spiral: applied to the sliding centre (mean over one turn), `turns` = cumulative heading change of
-    the leg, minimum leg duration: one turn; links placed at entry and exit.
+  - spiral: applied to the sliding centre (mean over one turn of heading), `turns` = cumulative
+    heading change, rounded cumulatively so that the run total stays within ⅛ turn; minimum leg
+    duration one turn, then ½ and ¼ turn if one turn cannot hold; links at entry and exit.
+  - search: the end of a leg is found by doubling then bisection; the end node is the least-squares
+    fit of the leg through its fixed start node.
 - **Performance figures**: computed per leg on the original fixes once the splitting is final.
-- **Fallback**: if a fitted portion costs more bytes than its `RAW` encoding, or if splitting reaches
-  the minimum duration without meeting the guarantees, it is emitted as `RAW`.
+- **Fallback**: a segment covering 2 fixes or fewer is emitted as `RAW` fixes instead (cheaper); a
+  spiral run that cannot be fitted is encoded as segments.
+- **Ground**: an intermediate stationary period (speed < `V_TAKEOFF` for 60 s, all fixes within the
+  tolerances of the current state) becomes a `GROUND` element.
 
 ## Verification
 

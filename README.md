@@ -3,8 +3,8 @@
 **IGZ** ("IGC zip", extension `.igz`): a compact, lossy representation of paragliding flights recorded
 as IGC, and a Python toolbox to convert IGC → IGZ and IGZ → IGC.
 
-> **Status**: specification and project skeleton only. The encoder, decoder and CLI described below
-> are not implemented yet; see [PLAN.md](PLAN.md) for the milestones.
+> **Status**: format v0 and toolbox implemented and tested on 38 sample tracks; thresholds and
+> metric scales are not calibrated yet. See [PLAN.md](PLAN.md).
 
 ## Motivation
 
@@ -28,6 +28,13 @@ format designed for machine-learning methods rather than for flight validation.
 The format, its guarantees and the similarity metrics used to evaluate the loss are specified in
 [FORMAT.md](FORMAT.md).
 
+![IGZ model and original IGC track in Google Earth](docs/google_earth.jpg)
+
+*A flight in Google Earth (`igz kml flight.igz --igc flight.igc --kmz`): the original IGC track in
+magenta, the IGZ model coloured by vertical speed (blue: sink, yellow to red: climb). Glides are
+straight segments; thermals are cylinders whose radius is the mean turn radius and whose axis follows
+the drift of the spiral centre.*
+
 ## Install
 
 Requires Python ≥ 3.11. The package is pure Python (numpy, zstandard), so the same steps work on
@@ -46,11 +53,11 @@ source .venv/bin/activate        # Linux / macOS
 .venv\Scripts\activate           # Windows (cmd or PowerShell)
 ```
 
-**Option 2: conda**
+**Option 2: conda**, environment local to the project (in `.conda/`, git-ignored)
 
 ```sh
-conda create -n flightcompact python=3.12
-conda activate flightcompact
+conda create -p ./.conda python=3.12 pip
+conda activate ./.conda
 ```
 
 Then, in the activated environment:
@@ -71,19 +78,44 @@ bash scripts/fetch_samples.sh
 
 ## Usage
 
-Planned command-line interface (not implemented yet):
-
 ```sh
-igz encode flight.igc -o flight.igz                       # IGC -> IGZ, default tolerances
-igz encode flight.igc --eps-xt 50 --eps-at 100 --eps-v 20 # coarser, smaller
-igz decode flight.igz -o flight.igc                       # IGZ -> plausible IGC track
-igz eval flight.igc flight.igz                            # similarity metrics, bound checks
-igz inspect flight.igz                                    # header, legs, sizes
-igz plot flight.igc flight.igz                            # original vs reconstructed
-igz pack *.igz -o corpus.igzpack                          # corpus archive with random access
+igz encode flight.igc -o flight.igz                        # IGC -> IGZ, default tolerances
+igz encode *.igc -d out/ --eps-xt 50 --eps-at 100 --eps-v 20  # coarser, smaller
+igz encode flight.igc --no-pilot --check                   # anonymised, guarantees asserted
+igz decode flight.igz -o flight.igc                        # IGZ -> plausible IGC track
+igz eval flight.igc flight.igz                             # similarity metrics, guarantee check
+igz inspect flight.igz --legs                              # header, statistics, legs
+igz plot flight.igc flight.igz -o flight.png               # original vs model (matplotlib)
+igz kml flight.igz --kmz                                   # Google Earth: cylinders, speed colours
+igz kml flight.igz --igc flight.igc --reconstructed --kmz  # same, overlaid with the original and rebuilt tracks
+igz pack out/*.igz -o corpus.igzpack                       # archive with shared zstd dictionary
+igz pack new/*.igz -o corpus.igzpack --append
+igz ls corpus.igzpack                                      # list flights
+igz unpack corpus.igzpack -d out/ --name some-flight       # random access
+igz near corpus.igzpack --lat 45.80 --lon 6.21 --radius 500   # flights passing near a point
+igz bench data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
 ```
 
-The option names above are indicative and will be fixed with the CLI.
+`igz near` answers `yes`, `no` or `maybe` from the legs and the guaranteed tolerances, without
+reconstructing the fixes; archives are first filtered by the bounding box stored in their index.
+
+From Python:
+
+```python
+from flightcompact.igc import read_igc
+from flightcompact.fit import encode_track
+from flightcompact.codec import encode_flight, decode_flight
+from flightcompact.reconstruct import to_igc
+from flightcompact.query import closest_approach
+
+flight, prep = encode_track(read_igc("flight.igc"))
+data = encode_flight(flight)                      # bytes of the .igz file
+igc_text = to_igc(decode_flight(data))
+print(closest_approach(flight, 45.80, 6.21).within(500))
+```
+
+At default tolerances a flight costs about 1.8 kB per hour, 80 times less than IGC and 2 times less
+than the lossless baseline (FORMAT § 6.5).
 
 ## Documentation
 
