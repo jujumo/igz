@@ -112,3 +112,20 @@ def test_kml_and_query(encoded):
     assert ap.distance < 2 and ap.within(100) == "yes"
     far = closest_approach(flight, LAT0 + 0.5, LON0)
     assert far.within(1000) == "no"
+
+
+@pytest.mark.parametrize("deg", [180.0, 150.0, 125.0])
+def test_racket_loop(deg):
+    """The racket loop leaves the first segment and joins the second tangentially, with its tip on the
+    node and a smooth heading (FORMAT § 8)."""
+    from flightcompact.model import _racket
+
+    a = np.radians(deg)
+    e1, e2 = np.array([1.0, 0.0]), np.array([np.cos(a), np.sin(a)])
+    b = (e1 - e2) / np.linalg.norm(e1 - e2)
+    xy, d, _ = _racket(np.zeros(2), e1, e2, b, 1.0, 10.0)
+    assert np.allclose(xy[0], -d * e1, atol=1e-6) and np.allclose(xy[-1], d * e2, atol=1e-6)
+    h = np.unwrap(np.arctan2(*np.diff(xy, axis=0).T[::-1]))
+    assert abs(h[0]) < 0.1 and abs(h[-1] - a) < 0.1
+    assert np.abs(np.diff(h)).max() < np.radians(10)
+    assert abs(np.max(xy @ b)) < 0.1  # tip on the node

@@ -215,6 +215,120 @@ class GapPiece:
     end: tuple[int, int, int]  # state at the end of the gap (a fix of the original track)
 
 
+BANK = np.radians(30.0)  # bank of the realistic turn used for U-turn loops (FORMAT § 8)
+G = 9.81
+U_TURN = np.radians(120.0)  # change of heading above which a corner may become a racket loop
+
+
+@dataclass
+class Corner:
+    """Curve replacing the node between two consecutive segments (FORMAT § 8), flown at constant
+    speed from ``ta`` to ``tb`` along the polyline ``xy`` (``s``: cumulative length, from 0 to 1)."""
+
+    ta: float
+    tb: float
+    xy: np.ndarray
+    s: np.ndarray
+    radius: float
+    kind: str  # "arc" or "racket"
+
+    def position(self, t):
+        u = (np.asarray(t, dtype=np.float64) - self.ta) / (self.tb - self.ta)
+        return np.interp(u, self.s, self.xy[:, 0]), np.interp(u, self.s, self.xy[:, 1])
+
+
+def _arc(centre, r: float, th0: float, sweep: float, n: int = 24) -> np.ndarray:
+    th = th0 + np.linspace(0.0, 1.0, n) * sweep
+    return np.column_stack([centre[0] + r * np.cos(th), centre[1] + r * np.sin(th)])
+
+
+def _sweep_to(th0: float, th1: float, direction: float) -> float:
+    """Signed angle from ``th0`` to ``th1`` turning in ``direction`` (+1 left, -1 right), in (0, 2π]."""
+    d = (direction * (th1 - th0)) % (2 * np.pi)
+    return direction * (d if d > 1e-9 else 2 * np.pi)
+
+
+def _racket(n, e1, e2, b, side: float, r: float):
+    """Racket loop at node ``n``: an arc turning away from the turn, a loop of radius ``r`` whose tip
+    is ``n``, an arc back onto the second segment, all of radius ``r``.
+
+    Returns the polyline, the distance from the node to the tangency points on the segments, and the
+    length of the loop.
+    """
+    centre = n - r * b
+    parts, dist = [], 0.0
+    joins = []
+    for e, sign in ((e1, -1.0), (e2, 1.0)):
+        nl = np.array([-e[1], e[0]])
+        rel = centre - n
+        c_long, c_lat = float(rel @ e), float(rel @ nl) * side  # lateral > 0 on the turn side
+        lead_long = c_long + sign * np.sqrt(max((2 * r) ** 2 - (c_lat + r) ** 2, 0.0))
+        lead = n + lead_long * e - side * r * nl
+        foot = n + lead_long * e
+        touch = lead + r * (centre - lead) / np.linalg.norm(centre - lead)
+        joins.append((lead, foot, touch))
+        dist = max(dist, abs(lead_long))
+    (l_in, f_in, t_in), (l_out, f_out, t_out) = joins
+    ang = lambda c, pnt: float(np.arctan2(pnt[1] - c[1], pnt[0] - c[0]))
+    a0 = ang(l_in, f_in)
+    parts.append(_arc(l_in, r, a0, _sweep_to(a0, ang(l_in, t_in), -side)))
+    a1 = ang(centre, t_in)
+    parts.append(_arc(centre, r, a1, _sweep_to(a1, ang(centre, t_out), side), 48)[1:])
+    a2 = ang(l_out, t_out)
+    parts.append(_arc(l_out, r, a2, _sweep_to(a2, ang(l_out, f_out), -side))[1:])
+    xy = np.vstack(parts)
+    return xy, dist, float(np.hypot(*np.diff(xy, axis=0).T).sum())
+
+
+def _corner(p: "SegmentPiece", q: "SegmentPiece", eps_xt: float) -> Corner | None:
+    a, n, c = np.asarray(p.a[:2], float), np.asarray(p.b[:2], float), np.asarray(q.b[:2], float)
+    d1, d2 = n - a, c - n
+    l1, l2 = float(np.hypot(*d1)), float(np.hypot(*d2))
+    if l1 == 0 or l2 == 0 or p.tb <= p.ta or q.tb <= q.ta:
+        return None
+    e1, e2 = d1 / l1, d2 / l2
+    cross = e1[0] * e2[1] - e1[1] * e2[0]
+    alpha = float(np.arctan2(abs(cross), float(e1 @ e2)))  # change of heading, 0..π
+    if alpha < 1e-3:
+        return None
+    side = 1.0 if cross >= 0 else -1.0  # left turn (an exact U-turn is taken to the left)
+    half = alpha / 2
+    v = (l1 / (p.tb - p.ta) + l2 / (q.tb - q.ta)) / 2
+    r_real = v * v / (G * np.tan(BANK))
+    lmax = min(l1, l2) / 2
+    r = 0.0
+    if alpha < np.pi - 1e-3:
+        r = min(lmax / np.tan(half), eps_xt / (1 / np.cos(half) - 1))
+    if alpha <= U_TURN or r >= r_real:
+        if r <= 0:
+            return None
+        d = r * np.tan(half)
+        start = n - d * e1
+        centre = start + side * r * np.array([-e1[1], e1[0]])
+        th0 = float(np.arctan2(*(start - centre)[::-1]))
+        xy = _arc(centre, r, th0, side * alpha)
+        kind = "arc"
+    else:
+        # racket: loop of realistic radius whose tip is the node, joined to both segments by arcs
+        b = e1 - e2
+        b = b / np.linalg.norm(b)  # towards the tip of the turn
+        unit, d_unit, len_unit = _racket(n, e1, e2, b, side, 1.0)
+        h = 1 / (l1 / (p.tb - p.ta)) + 1 / (l2 / (q.tb - q.ta))
+        v_loop = len_unit / (d_unit * h)  # constant speed over the loop, whatever its size
+        r = min(v_loop**2 / (G * np.tan(BANK)), eps_xt, lmax / d_unit)
+        if r <= 0:
+            return None
+        xy, d, _ = _racket(n, e1, e2, b, side, r)
+        kind = "racket"
+    seg = np.hypot(*np.diff(xy, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    if cum[-1] <= 0:
+        return None
+    t_in = p.tb - d / l1 * (p.tb - p.ta)
+    t_out = q.ta + d / l2 * (q.tb - q.ta)
+    return Corner(float(t_in), float(t_out), xy, cum / cum[-1], float(r), kind)
+
+
 class Timeline:
     """The flight as a list of time pieces in the local frame, for evaluation."""
 
@@ -278,11 +392,19 @@ class Timeline:
                     i += 1
         self.t_end = t
         self.state_end = (t, x, y, z)
+        self.corners: list[Corner] = []
+        for p, q in zip(self.pieces, self.pieces[1:]):
+            if isinstance(p, SegmentPiece) and isinstance(q, SegmentPiece) and p.tb == q.ta and p.b == q.a:
+                c = _corner(p, q, flight.eps_xt)
+                if c is not None:
+                    self.corners.append(c)
 
-    def evaluate(self, times, centre: bool = False):
+    def evaluate(self, times, centre: bool = False, smooth: bool = True):
         """Model position at ``times`` (relative to t0): x, y, z, kind.
 
         Inside spirals, the synthesised glider position is returned, or the centre if ``centre``.
+        With ``smooth``, corners between segments are rounded (FORMAT § 8); without, the legs are
+        evaluated as they are.
         Times inside gaps or outside the flight give NaN and kind ``K_NONE``.
         """
         times = np.asarray(times, dtype=np.float64)
@@ -332,6 +454,13 @@ class Timeline:
             idx = np.arange(lo, hi)[free]
             x[idx], y[idx], z[idx] = xs, ys, zs
             kind[idx] = kk
+        if smooth:
+            for c in self.corners:
+                lo = np.searchsorted(times, c.ta, side="left")
+                hi = np.searchsorted(times, c.tb, side="right")
+                m = np.arange(lo, hi)[kind[lo:hi] == K_SEGMENT]
+                if len(m):
+                    x[m], y[m] = c.position(times[m])
         return x, y, z, kind
 
     def gaps(self) -> list[tuple[int, int]]:

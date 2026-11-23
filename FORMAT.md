@@ -411,6 +411,31 @@ The decoder evaluates the model at times `t0 + k · period` and produces:
 
 Irregular original timestamps are not kept: reconstruction is at a regular rate.
 
+**Corners.** Two consecutive segments meet at a node with an abrupt change of heading. The decoder
+rounds each such corner with a circular arc tangent to both segments, flown at constant speed:
+
+- the radius is the largest one such that the arc starts and ends within the first and second halves
+  of the segments (tangent length `r · tan(α/2) ≤ min(L₁, L₂)/2`, `α` the change of heading) and passes
+  within `eps_xt` of the node (`r · (1/cos(α/2) − 1) ≤ eps_xt`, the original track passing close to
+  the node);
+- the arc replaces the end of the first segment and the start of the second over the time the model
+  spends on them, so times and altitudes are unchanged.
+
+**U-turns.** Beyond `α = 120°`, if that arc would be tighter than a realistic turn, the corner becomes a
+**racket loop**: an arc turning away from the turn, a loop whose tip is the node, and an arc back onto
+the second segment, all three of the same radius `r` and tangent to each other and to the segments
+(for `α = 180°`: 60°, 300° and 60° of arc, starting `(1 + √3) · r` before the node). The loop is flown at
+constant speed over the time the model spends on that part of the segments, which fixes that speed `v`
+independently of `r`; then:
+
+- `r = v² / (g · tan BANK)`, the radius of a coordinated turn with a bank of `BANK = 30°`;
+- reduced to `eps_xt`, so that the loop stays within the tolerance of the segments, and so that the
+  tangency points lie within the first and second halves of the segments.
+
+The arc test uses the same realistic radius, computed at the mean speed of the two segments.
+
+Corners next to a link, a spiral, a `RAW`, `GROUND` or `GAP` element are not rounded.
+
 **Spirals.** The format does not fix the position of the glider around the centre; the decoder
 synthesises a plausible spiral, deterministically:
 
