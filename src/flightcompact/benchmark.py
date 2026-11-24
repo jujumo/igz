@@ -7,7 +7,9 @@ Per flight, the sizes of the IGC file, of its ``B`` records alone, of the file c
 (zstd, xz), of the lossless baseline and of the IGZ file. Over the corpus, the packed variants: IGC
 files compressed with a shared zstd dictionary (random access, the lossless counterpart of
 ``.igzpack``), solid ``tar`` archives (zstd long-range, xz), the baseline as a solid stream, and the
-``.igzpack`` archive. Ratios come with a bootstrap confidence interval over flights.
+``.igzpack`` archive, and that archive compressed again with xz. Every variant is compared with two
+references: A, the raw IGC files, and B, the realistic standard pack (solid ``tar`` + xz, or + zstd
+when xz is skipped). Ratios come with a bootstrap confidence interval over flights.
 """
 
 from __future__ import annotations
@@ -244,9 +246,13 @@ def run_benchmark(inputs: list[str | Path], out_dir: str | Path, params: Params 
          len(_zstd_long().compress(b"".join(base_raw)))),
         ("igz", "IGZ files", False, True, tot["igz"]),
         ("igzpack", ".igzpack (shared dictionary)", False, True, pack_path.stat().st_size),
+        ("igzpack_xz", ".igzpack + xz -9e", False, False,
+         len(lzma.compress(pack_path.read_bytes(), preset=9 | lzma.PRESET_EXTREME))),
     ]
+    size = {k: b for k, _, _, _, b in variants if b}
+    refs = dict(a="igc", b="igc_tar_xz" if "igc_tar_xz" in size else "igc_tar_zstd")
     variants = [dict(key=k, label=lab, lossless=ll, random_access=ra, bytes=int(b),
-                     igc_ratio=tot["igc"] / b, vs_igz=b / tot["igz"])
+                     ref_a_ratio=size[refs["a"]] / b, ref_b_ratio=size[refs["b"]] / b)
                 for k, lab, ll, ra, b in variants if b]
 
     col = {c: np.array([r[c] for r in rows], dtype=float) for c in SIZE_COLS}
@@ -261,7 +267,7 @@ def run_benchmark(inputs: list[str | Path], out_dir: str | Path, params: Params 
         median_bytes_per_hour=float(np.median([r["bytes_per_hour"] for r in rows])),
         median_S=float(np.median([r["S"] for r in rows])),
         raw_share=float(sum(r["raw_share"] * r["fixes"] for r in rows) / max(sum(r["fixes"] for r in rows), 1)),
-        variants=variants, ci95=ci,
+        refs=refs, variants=variants, ci95=ci,
         by_period=_strata(rows, "period", PERIOD_BINS), by_duration=_strata(rows, "hours", DURATION_BINS),
         convergence=_convergence(rows))
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
@@ -285,11 +291,13 @@ def format_summary(s: dict) -> str:
         f"{t['eps_xt']} / {t['eps_at']} / {t['eps_v']} m; {s['violations']} guarantee violations; "
         f"median {s['median_bytes_per_hour']:.0f} bytes per flight hour, median S {s['median_S']:.3f}, "
         f"{100 * s['raw_share']:.1f} % of fixes in RAW.", "",
-        "| Variant | Lossless | Random access | Size | IGC / variant | Variant / IGZ |",
+        "| Variant | Lossless | Random access | Size | refA / variant | refB / variant |",
         "|---|---|---|---|---|---|"]
+    tag = {s["refs"]["a"]: " (refA)", s["refs"]["b"]: " (refB)"}
     for v in s["variants"]:
-        out.append(f"| {v['label']} | {'yes' if v['lossless'] else 'no'} | {'yes' if v['random_access'] else 'no'} "
-                   f"| {_size(v['bytes'])} | × {v['igc_ratio']:.1f} | × {v['vs_igz']:.2f} |")
+        out.append(f"| {v['label']}{tag.get(v['key'], '')} | {'yes' if v['lossless'] else 'no'} "
+                   f"| {'yes' if v['random_access'] else 'no'} | {_size(v['bytes'])} "
+                   f"| × {v['ref_a_ratio']:.1f} | × {v['ref_b_ratio']:.2f} |")
     out += ["", "95 % bootstrap intervals over flights (ratio of totals):", ""]
     for k, c in s["ci95"].items():
         a, b = k.split("_vs_")

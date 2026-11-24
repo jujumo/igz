@@ -36,6 +36,8 @@ def test_benchmark_outputs(tmp_path):
     assert v["igc_b"]["bytes"] <= v["igc"]["bytes"]
     assert v["igzpack"]["bytes"] == (out / "corpus.igzpack").stat().st_size
     assert len(PackReader(out / "corpus.igzpack")) == 9
+    assert s["refs"] == dict(a="igc", b="igc_tar_xz") and v["igc_tar_xz"]["ref_b_ratio"] == 1
+    assert v["igzpack_xz"]["bytes"] > 0 and v["igc"]["ref_a_ratio"] == 1
 
     c = s["ci95"]["igc_vs_igz"]
     assert c["lo"] <= c["ratio"] <= c["hi"]
@@ -49,6 +51,7 @@ def test_benchmark_small_corpus_and_options(tmp_path):
     s = run_benchmark(sorted(d.glob("*.igc")), tmp_path / "out", jobs=2, xz=False)
     keys = {x["key"] for x in s["variants"]}
     assert "igc_dict" not in keys and "igc_tar_xz" not in keys  # too few flights for a dictionary
+    assert s["refs"]["b"] == "igc_tar_zstd"
     assert s["flights"] == 3
 
 

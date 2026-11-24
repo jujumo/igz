@@ -116,8 +116,53 @@ igc_text = to_igc(decode_flight(data))
 print(closest_approach(flight, 45.80, 6.21).within(500))
 ```
 
-At default tolerances a flight costs about 1.8 kB per hour, 80 times less than IGC and 2 times less
-than the lossless baseline (FORMAT § 6.5).
+At default tolerances a flight costs about 1.9 kB per hour, 87 times less than IGC and 2.4 times less
+than the lossless baseline (see [Benchmark](#benchmark) and FORMAT § 6.5).
+
+## Benchmark
+
+`igz-bench corpus` on 441 personal paragliding flights (551.6 h, 87.5 MB of IGC, 1 s sampling),
+default tolerances 25 / 50 / 10 m. Two references: **refA** is the raw IGC files, **refB** the
+realistic standard way to store them, a solid `tar.xz`. Columns `refA / variant` and `refB / variant`
+are how many times smaller than the reference the variant is.
+
+| Variant | Lossless | Random access | Size | refA / variant | refB / variant |
+|---|---|---|---|---|---|
+| IGC files (refA) | yes | yes | 87.47 MB | × 1.0 | × 0.10 |
+| IGC, B records only | yes | yes | 85.73 MB | × 1.0 | × 0.11 |
+| IGC, zstd -19 per file | yes | yes | 12.73 MB | × 6.9 | × 0.71 |
+| IGC, xz -9 per file | yes | yes | 9.40 MB | × 9.3 | × 0.97 |
+| IGC, zstd -19 per file + shared dictionary | yes | yes | 11.55 MB | × 7.6 | × 0.79 |
+| IGC, solid tar + zstd -19 --long=27 | yes | no | 12.53 MB | × 7.0 | × 0.72 |
+| IGC, solid tar + xz -9e (refB) | yes | no | 9.09 MB | × 9.6 | × 1.00 |
+| fixes only, deltas + zstd per flight (baseline) | yes | yes | 2.45 MB | × 35.8 | × 3.72 |
+| fixes only, deltas, solid zstd --long | yes | no | 2.41 MB | × 36.3 | × 3.77 |
+| IGZ files | no | yes | 1.01 MB | × 86.9 | × 9.03 |
+| .igzpack (shared dictionary) | no | yes | 835.99 kB | × 104.6 | × 10.87 |
+| .igzpack + xz -9e | no | no | 818.95 kB | × 106.8 | × 11.10 |
+
+- **IGC files (refA)**: the raw IGC files, uncompressed.
+- **IGC, B records only**: only the `B` lines (fixes) are kept; headers and other records are dropped.
+- **IGC, zstd -19 per file**: each IGC file compressed on its own with zstd level 19.
+- **IGC, xz -9 per file**: each IGC file compressed on its own with xz (LZMA), slower but tighter.
+- **IGC, zstd -19 per file + shared dictionary**: files still compressed one by one, with a zstd
+  dictionary trained on the corpus so that patterns common to all files are not relearned in each.
+- **IGC, solid tar + zstd -19 --long=27**: all files in one `tar`, compressed as a single stream with
+  a 128 MB window; reading one flight means decompressing the archive.
+- **IGC, solid tar + xz -9e (refB)**: the same solid archive compressed with xz at its extreme preset;
+  what one would naturally do to archive a set of IGC files.
+- **fixes only, deltas + zstd per flight (baseline)**: the fixes (time, position, altitudes) decoded,
+  coded as differences between consecutive fixes and compressed with zstd per flight; the reference
+  lossless codec dedicated to tracks.
+- **fixes only, deltas, solid zstd --long**: the same delta coding, all flights compressed as one stream.
+- **IGZ files**: one lossy `.igz` file per flight, within the guaranteed tolerances.
+- **.igzpack (shared dictionary)**: all IGZ flights in one archive with a shared zstd dictionary,
+  each flight still readable on its own.
+- **.igzpack + xz -9e**: the `.igzpack` compressed again with xz; it gains only 2 %, so the IGZ
+  payload is already close to incompressible.
+
+IGZ is 2.4 times smaller than the lossless baseline; the ratio to IGC grows with flight duration
+(× 79 under 1 h, × 92 over 3 h).
 
 ## Documentation
 
