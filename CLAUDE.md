@@ -28,7 +28,7 @@ Local conda environment in `.conda/` (git-ignored):
 
 ```sh
 conda create -p ./.conda python=3.12 pip && ./.conda/bin/python -m pip install -e ".[plot]" pytest
-./.conda/bin/python -m pytest          # 161 tests, ~55 s with the samples
+./.conda/bin/python -m pytest          # 162 tests, ~55 s with the samples
 ./.conda/bin/igz --help
 ./.conda/bin/igz-bench --help          # sweep (rate-distortion), corpus (storage benchmark)
 bash scripts/fetch_samples.sh          # sample tracks into data/samples/

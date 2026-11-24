@@ -390,6 +390,8 @@ class Timeline:
                         self.pieces.append(SegmentPiece(t, t + g.dt, (x, y, z), b, g))
                         t, (x, y, z) = t + g.dt, b
                     i += 1
+        if not flight.elements:  # single-fix track: the origin node alone (FORMAT § 3)
+            self.pieces.append(GroundPiece(0, 0, (0, 0, flight.z0)))
         self.t_end = t
         self.state_end = (t, x, y, z)
         self.corners: list[Corner] = []

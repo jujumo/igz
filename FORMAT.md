@@ -95,6 +95,8 @@ The 1 m / 1 s resolution is of the same order as IGC's and far below GPS noise.
 
 A flight is a header followed by a sequence of elements that are contiguous in time. The current state
 is the integer node `(t, x, y, z)`; each element starts from the current state and advances it.
+A flight with no element is the origin node alone: a track of a single fix, stored exactly by the
+header.
 
 **Closed-loop encoding**: the encoder fits each leg starting from the *reconstructed* (quantised) state
 of the previous one, and always measures errors against the original track in absolute coordinates.

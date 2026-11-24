@@ -129,3 +129,13 @@ def test_racket_loop(deg):
     assert abs(h[0]) < 0.1 and abs(h[-1] - a) < 0.1
     assert np.abs(np.diff(h)).max() < np.radians(10)
     assert abs(np.max(xy @ b)) < 0.1  # tip on the node
+
+
+def test_single_fix_flight():
+    igc = b"AXXX001\r\nHFDTEDATE:150624,01\r\nB1200004500000N00600000EA0150001500\r\n"
+    flight, prep = encode_track(parse_igc(igc))
+    assert flight.elements == [] and check_guarantees(flight, prep) == []
+    tr = to_track(decode_flight(encode_flight(flight)))
+    assert len(tr.t) == 1 and tr.t[0] == 12 * 3600
+    assert abs(tr.lat[0] - 45) < 1e-9 and abs(tr.lon[0] - 6) < 1e-9
+    assert closest_approach(flight, 45.0, 6.0).within(100) == "yes"
