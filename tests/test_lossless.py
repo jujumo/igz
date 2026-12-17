@@ -380,3 +380,24 @@ def test_cli_lossless_refusals(tmp_path):
     with pytest.raises(SystemExit):
         main(["encode", "--lossless", str(midnight)])
     assert not (tmp_path / "midnight.igcz").exists()
+
+
+# --------------------------------------------------------------------------- files written by other encoders
+
+IGCZ_SAMPLES = sorted((Path(__file__).parent.parent / "data" / "samples").glob("**/*.igcz"))
+
+
+@pytest.mark.skipif(not IGCZ_SAMPLES, reason="no .igcz sample in data/samples/")
+@pytest.mark.parametrize("path", IGCZ_SAMPLES, ids=lambda p: p.name)
+def test_foreign_igcz_samples_decode(path):
+    """Files from another IGCZ encoder decode without error into something that is an IGC file."""
+    packed = path.read_bytes()
+    igc = decode(packed)
+    lines = igc.splitlines()
+    fixes = [ln for ln in lines if parse(ln.decode("latin-1")) is not None]
+    assert lines[0][:1] == b"A" and len(fixes) > 100 and len(fixes) > len(lines) // 2
+    assert len(igc) > 5 * len(packed)
+    # Our own encoding of the result may differ in bytes (another deflate), not in content or much in size.
+    again = encode(igc)
+    assert decode(again) == igc
+    assert abs(len(again) - len(packed)) < len(packed) // 50
