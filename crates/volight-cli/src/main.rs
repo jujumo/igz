@@ -1,4 +1,4 @@
-//! `igz`: command-line tool for the IGZ format.
+//! `volight`: command-line tool for the Volight format.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8,15 +8,15 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use rayon::prelude::*;
 
-use igz_core::codec::leg_size;
-use igz_core::date::Date;
-use igz_core::model::{Element, Timeline};
-use igz_core::pack::{append_pack, write_pack, PackReader, DEFAULT_DICT_SIZE, DEFAULT_LEVEL};
-use igz_core::query::{closest_approach, Verdict};
-use igz_core::{check_guarantees, decode_flight, encode_flight, encode_track, parse_igc, to_igc, Params};
+use volight_core::codec::leg_size;
+use volight_core::date::Date;
+use volight_core::model::{Element, Timeline};
+use volight_core::pack::{append_pack, write_pack, PackReader, DEFAULT_DICT_SIZE, DEFAULT_LEVEL};
+use volight_core::query::{closest_approach, Verdict};
+use volight_core::{check_guarantees, decode_flight, encode_flight, encode_track, parse_igc, to_igc, Params};
 
 #[derive(Parser)]
-#[command(name = "igz", version, about = "IGZ: compact, lossy paragliding tracks.")]
+#[command(name = "volight", version, about = "Volight: compact, lossy paragliding tracks.")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -24,17 +24,17 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// IGC -> IGZ, file by file
+    /// IGC -> Volight, file by file
     Encode(Encode),
-    /// IGZ -> plausible IGC track
+    /// Volight -> plausible IGC track
     Decode(Decode),
-    /// IGC -> IGZ for whole directories, in parallel
+    /// IGC -> Volight for whole directories, in parallel
     Convert(Convert),
-    /// Header, statistics and legs of an IGZ file
+    /// Header, statistics and legs of a Volight file
     Inspect(Inspect),
-    /// Build a .igzpack archive from .igz (or .igc) files
+    /// Build a .vltpack archive from .vlt (or .igc) files
     Pack(Pack),
-    /// Extract .igz files from an archive
+    /// Extract .vlt files from an archive
     Unpack(Unpack),
     /// List the flights of an archive
     Ls { archive: PathBuf },
@@ -114,16 +114,16 @@ struct Convert {
     /// IGC files, or directories searched recursively for .igc files
     #[arg(required = true)]
     inputs: Vec<PathBuf>,
-    /// Output directory: one .igz per flight, same sub-directories as the input
+    /// Output directory: one .vlt per flight, same sub-directories as the input
     #[arg(short = 'd', long, required_unless_present = "output", conflicts_with = "output")]
     out_dir: Option<PathBuf>,
-    /// Output archive (.igzpack) holding every flight
+    /// Output archive (.vltpack) holding every flight
     #[arg(short, long)]
     output: Option<PathBuf>,
     /// Number of threads (default: all cores)
     #[arg(short, long)]
     jobs: Option<usize>,
-    /// Convert again the flights whose .igz file already exists
+    /// Convert again the flights whose .vlt file already exists
     #[arg(long)]
     force: bool,
     /// zstd dictionary size of the archive, 0 = none
@@ -135,7 +135,7 @@ struct Convert {
 
 #[derive(Args)]
 struct Inspect {
-    igz: PathBuf,
+    vlt: PathBuf,
     /// List the legs
     #[arg(long)]
     legs: bool,
@@ -169,7 +169,7 @@ struct Unpack {
 
 #[derive(Args)]
 struct Near {
-    /// .igz or .igzpack files
+    /// .vlt or .vltpack files
     #[arg(required = true)]
     inputs: Vec<PathBuf>,
     #[arg(long, allow_negative_numbers = true)]
@@ -212,7 +212,7 @@ fn out_path(inp: &Path, output: &Option<PathBuf>, out_dir: &Option<PathBuf>, ext
     }
 }
 
-/// IGC bytes to IGZ bytes; with `check`, also the violations of the guarantees.
+/// IGC bytes to Volight bytes; with `check`, also the violations of the guarantees.
 fn encode_bytes(igc: &[u8], par: &Params, check: bool) -> Result<(Vec<u8>, Vec<String>)> {
     let (flight, prep) = encode_track(&parse_igc(igc), par)?;
     let violations = if check { check_guarantees(&flight, &prep, 1e-6) } else { Vec::new() };
@@ -228,7 +228,7 @@ fn cmd_encode(a: Encode) -> Result<()> {
         let start = Instant::now();
         let igc = read(inp)?;
         let (data, violations) = encode_bytes(&igc, &par, a.opts.check).with_context(|| inp.display().to_string())?;
-        let out = out_path(inp, &a.output, &a.out_dir, "igz", many);
+        let out = out_path(inp, &a.output, &a.out_dir, "vlt", many);
         write(&out, &data)?;
         let mut msg = format!(
             "{}: {} -> {} bytes (x{:.0})",
@@ -281,7 +281,7 @@ fn find_igc(inputs: &[PathBuf]) -> Result<Vec<(PathBuf, PathBuf)>> {
 }
 
 enum Outcome {
-    Done { igc: usize, igz: usize, blob: Option<Vec<u8>> },
+    Done { igc: usize, vlt: usize, blob: Option<Vec<u8>> },
     Skipped,
     Failed(String),
 }
@@ -298,7 +298,7 @@ fn cmd_convert(a: Convert) -> Result<()> {
     let outcomes: Vec<Outcome> = files
         .par_iter()
         .map(|(path, rel)| {
-            let out = a.out_dir.as_ref().map(|d| d.join(rel).with_extension("igz"));
+            let out = a.out_dir.as_ref().map(|d| d.join(rel).with_extension("vlt"));
             let outcome = (|| -> Result<Outcome> {
                 if let Some(out) = &out {
                     if !a.force && out.exists() {
@@ -310,13 +310,13 @@ fn cmd_convert(a: Convert) -> Result<()> {
                 if let Some(v) = violations.first() {
                     bail!("{} violations of the guarantees, first: {v}", violations.len());
                 }
-                let (n_igc, n_igz) = (igc.len(), data.len());
+                let (n_igc, n_vlt) = (igc.len(), data.len());
                 match &out {
                     Some(out) => {
                         write(out, &data)?;
-                        Ok(Outcome::Done { igc: n_igc, igz: n_igz, blob: None })
+                        Ok(Outcome::Done { igc: n_igc, vlt: n_vlt, blob: None })
                     }
-                    None => Ok(Outcome::Done { igc: n_igc, igz: n_igz, blob: Some(data) }),
+                    None => Ok(Outcome::Done { igc: n_igc, vlt: n_vlt, blob: Some(data) }),
                 }
             })()
             .unwrap_or_else(|e| Outcome::Failed(format!("{e:#}")));
@@ -328,14 +328,14 @@ fn cmd_convert(a: Convert) -> Result<()> {
         })
         .collect();
 
-    let (mut n_done, mut n_skipped, mut n_failed, mut b_igc, mut b_igz) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut n_done, mut n_skipped, mut n_failed, mut b_igc, mut b_vlt) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut items = Vec::new();
     for ((path, rel), outcome) in files.iter().zip(outcomes) {
         match outcome {
-            Outcome::Done { igc, igz, blob } => {
+            Outcome::Done { igc, vlt, blob } => {
                 n_done += 1;
                 b_igc += igc;
-                b_igz += igz;
+                b_vlt += vlt;
                 if let Some(blob) = blob {
                     // name in the archive: relative path without extension, with '/' on every platform
                     let name = rel
@@ -356,7 +356,7 @@ fn cmd_convert(a: Convert) -> Result<()> {
     }
     let mut msg = format!("{n_done} flights converted");
     if n_done > 0 {
-        msg += &format!(", {b_igc} -> {b_igz} bytes (x{:.0})", b_igc as f64 / b_igz.max(1) as f64);
+        msg += &format!(", {b_igc} -> {b_vlt} bytes (x{:.0})", b_igc as f64 / b_vlt.max(1) as f64);
     }
     if n_skipped > 0 {
         msg += &format!(", {n_skipped} already done");
@@ -383,10 +383,10 @@ fn hms(t: i64) -> String {
 }
 
 fn cmd_inspect(a: Inspect) -> Result<()> {
-    let data = read(&a.igz)?;
+    let data = read(&a.vlt)?;
     let f = decode_flight(&data)?;
     let tl = Timeline::new(&f);
-    println!("IGZ v{}, {} bytes", f.version, data.len());
+    println!("Volight v{}, {} bytes", f.version, data.len());
     println!(
         "date {}  start {} UTC  duration {} s  origin {:.5}, {:.5}  z0 {} m",
         f.date,
@@ -492,7 +492,7 @@ fn cmd_pack(a: Pack) -> Result<()> {
     };
     write(&a.output, &pack)?;
     let raw: usize = items.iter().map(|(_, b)| b.len()).sum();
-    println!("{} flights, {raw} bytes of IGZ -> {} ({} bytes)", items.len(), a.output.display(), pack.len());
+    println!("{} flights, {raw} bytes of Volight -> {} ({} bytes)", items.len(), a.output.display(), pack.len());
     Ok(())
 }
 
@@ -514,7 +514,7 @@ fn cmd_unpack(a: Unpack) -> Result<()> {
             bail!("flight {i} has no usable name");
         }
         let mut out = a.out_dir.join(rel).into_os_string();
-        out.push(".igz");
+        out.push(".vlt");
         write(Path::new(&out), &pr.blob(i)?)?;
     }
     println!("{} flights -> {}", idx.len(), a.out_dir.display());
@@ -544,7 +544,7 @@ fn cmd_near(a: Near) -> Result<()> {
     let (lat_u, lon_u, r_deg) = (a.lat * 60000.0, a.lon * 60000.0, a.radius / 111000.0 * 60000.0);
     let margin_lon = r_deg / a.lat.to_radians().cos().abs().max(0.05);
     let mut rows = Vec::new();
-    let mut handle = |name: String, flight: &igz_core::Flight| {
+    let mut handle = |name: String, flight: &volight_core::Flight| {
         let ap = closest_approach(flight, a.lat, a.lon);
         let verdict = ap.within(a.radius);
         if verdict != Verdict::No || a.all {
@@ -552,7 +552,7 @@ fn cmd_near(a: Near) -> Result<()> {
         }
     };
     for p in &a.inputs {
-        if has_ext(p, "igzpack") {
+        if has_ext(p, "vltpack") {
             let pr = PackReader::open(p)?;
             for (i, e) in pr.entries.iter().enumerate() {
                 let [la0, la1, lo0, lo1] = e.bbox.map(|v| v as f64);

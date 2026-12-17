@@ -1,4 +1,4 @@
-"""IGZ -> KML export: segments as tubes, spirals as drifting cylinders, colour-coded speeds.
+"""Volight -> KML export: segments as tubes, spirals as drifting cylinders, colour-coded speeds.
 
 Optionally overlaid with the original IGC track and the track reconstructed from the model.
 """
@@ -227,7 +227,7 @@ def to_kml(flight: Flight, vz_range=(-3.0, 5.0), v_range=(0.0, 60.0), name: str 
             f"<name>{escape(name)}</name><description>{desc}</description>"
             "<Style id=\"radio\"><ListStyle><listItemType>radioFolder</listItemType></ListStyle></Style>"
             + overlays
-            + "<Folder><name>IGZ model</name><styleUrl>#radio</styleUrl>"
+            + "<Folder><name>Volight model</name><styleUrl>#radio</styleUrl>"
             + _folder(flight, geo, tl, "Vertical speed", True, by_vz, segments)
             + _folder(flight, geo, tl, "Horizontal speed", False, by_v, segments)
             + "</Folder></Document></kml>\n")

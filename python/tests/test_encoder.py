@@ -1,15 +1,15 @@
 import numpy as np
 import pytest
 
-from flightcompact.codec import decode_flight, encode_flight
-from flightcompact.fit import encode_track
-from flightcompact.igc import parse_igc
-from flightcompact.kml import to_kml
-from flightcompact.metrics import evaluate
-from flightcompact.model import check_guarantees
-from flightcompact.preprocess import Params
-from flightcompact.query import closest_approach
-from flightcompact.reconstruct import to_igc, to_track
+from volight.codec import decode_flight, encode_flight
+from volight.fit import encode_track
+from volight.igc import parse_igc
+from volight.kml import to_kml
+from volight.metrics import evaluate
+from volight.model import check_guarantees
+from volight.preprocess import Params
+from volight.query import closest_approach
+from volight.reconstruct import to_igc, to_track
 
 from synth import LAT0, LON0, basic_flight
 
@@ -118,7 +118,7 @@ def test_kml_and_query(encoded):
 def test_racket_loop(deg):
     """The racket loop leaves the first segment and joins the second tangentially, with its tip on the
     node and a smooth heading (FORMAT § 8)."""
-    from flightcompact.model import _racket
+    from volight.model import _racket
 
     a = np.radians(deg)
     e1, e2 = np.array([1.0, 0.0]), np.array([np.cos(a), np.sin(a)])

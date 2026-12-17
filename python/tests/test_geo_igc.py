@@ -1,7 +1,7 @@
 import numpy as np
 
-from flightcompact.geo import Projection
-from flightcompact.igc import parse_igc, write_igc
+from volight.geo import Projection
+from volight.igc import parse_igc, write_igc
 
 from synth import basic_flight
 

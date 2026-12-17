@@ -2,8 +2,8 @@ import datetime as dt
 
 import pytest
 
-from flightcompact.codec import FormatError, Reader, Writer, decode_flight, encode_flight, unzigzag, zigzag
-from flightcompact.model import Flight, Gap, Ground, Leg, Path, Raw
+from volight.codec import FormatError, Reader, Writer, decode_flight, encode_flight, unzigzag, zigzag
+from volight.model import Flight, Gap, Ground, Leg, Path, Raw
 
 
 @pytest.mark.parametrize("v", [0, 1, -1, 63, -64, 64, 127, 128, 300, -300, 2**31, -(2**40)])

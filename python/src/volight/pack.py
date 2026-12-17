@@ -1,4 +1,4 @@
-"""``.igzpack`` corpus archive (FORMAT § 7)."""
+"""``.vltpack`` corpus archive (FORMAT § 7)."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ class PackReader:
         self.path = Path(path)
         data = self.path.read_bytes()
         if data[:4] != MAGIC:
-            raise FormatError("not an IGZ archive (bad magic)")
+            raise FormatError("not a Volight archive (bad magic)")
         r = Reader(data, 4)
         if r.u8() != VERSION:
             raise FormatError("unsupported archive version")
@@ -126,7 +126,7 @@ def _train(blobs: list[bytes], size: int) -> bytes:
 
 def write_pack(path: str | Path, items: list[tuple[str, bytes]], dict_size: int = 16384,
                level: int = 19) -> None:
-    """Create an archive from ``(name, igz bytes)`` items."""
+    """Create an archive from ``(name, vlt bytes)`` items."""
     blobs = [b for _, b in items]
     for b in blobs:
         decode_flight(b)  # validate

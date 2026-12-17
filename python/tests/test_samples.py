@@ -6,12 +6,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from flightcompact.codec import decode_flight, encode_flight
-from flightcompact.fit import encode_track
-from flightcompact.igc import parse_igc, read_igc
-from flightcompact.model import K_SPIRAL, Timeline, check_guarantees
-from flightcompact.pack import PackReader, append_pack, write_pack
-from flightcompact.reconstruct import to_igc
+from volight.codec import decode_flight, encode_flight
+from volight.fit import encode_track
+from volight.igc import parse_igc, read_igc
+from volight.model import K_SPIRAL, Timeline, check_guarantees
+from volight.pack import PackReader, append_pack, write_pack
+from volight.reconstruct import to_igc
 
 SAMPLES = sorted((Path(__file__).parent.parent.parent / "data" / "samples").glob("*/*.igc"))
 pytestmark = pytest.mark.skipif(not SAMPLES, reason="no sample tracks (run scripts/fetch_samples.sh)")
@@ -34,7 +34,7 @@ def test_pack(tmp_path):
     for p in SAMPLES[:12]:
         f, _ = encode_track(read_igc(p))
         items.append((p.stem, encode_flight(f)))
-    arc = tmp_path / "a.igzpack"
+    arc = tmp_path / "a.vltpack"
     write_pack(arc, items[:10])
     append_pack(arc, items[10:])
     pr = PackReader(arc)

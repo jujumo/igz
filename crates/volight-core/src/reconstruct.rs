@@ -62,7 +62,7 @@ pub fn to_track(flight: &Flight, period: Option<i64>) -> Track {
 /// IGC text of the track rebuilt from the model.
 pub fn to_igc(flight: &Flight, period: Option<i64>) -> String {
     let comment = format!(
-        "IGZ reconstructed track, format v{}, eps_xt={} m eps_at={} m eps_v={} m",
+        "Volight reconstructed track, format v{}, eps_xt={} m eps_at={} m eps_v={} m",
         flight.version, flight.eps_xt, flight.eps_at, flight.eps_v
     );
     write_igc(&to_track(flight, period), &[comment], "XXX")

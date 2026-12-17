@@ -1,4 +1,4 @@
-//! IGZ: compact, lossy format for paragliding flights recorded as IGC.
+//! Volight: compact, lossy format for paragliding flights recorded as IGC.
 //!
 //! The format is specified in `FORMAT.md` at the root of the repository; section numbers in the
 //! comments (FORMAT § n) refer to it. This crate follows the Python reference implementation in
@@ -29,8 +29,8 @@ pub use model::{check_guarantees, Flight};
 pub use preprocess::{prepare, Params, Prepared};
 pub use reconstruct::to_igc;
 
-/// IGC bytes to `.igz` bytes, with the given encoder parameters.
-pub fn igc_to_igz(igc: &[u8], params: &Params) -> Result<Vec<u8>> {
+/// IGC bytes to `.vlt` bytes, with the given encoder parameters.
+pub fn igc_to_vlt(igc: &[u8], params: &Params) -> Result<Vec<u8>> {
     let (flight, _) = encode_track(&parse_igc(igc), params)?;
     encode_flight(&flight)
 }

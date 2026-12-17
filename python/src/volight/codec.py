@@ -1,4 +1,4 @@
-"""``.igz`` binary serialisation (FORMAT § 6)."""
+"""``.vlt`` binary serialisation (FORMAT § 6)."""
 
 from __future__ import annotations
 
@@ -213,7 +213,7 @@ def decode_flight(data: bytes) -> Flight:
     if len(data) < 4 + 1 + 1 + 4:
         raise FormatError("file too short")
     if data[:4] != MAGIC:
-        raise FormatError("not an IGZ file (bad magic)")
+        raise FormatError("not a Volight file (bad magic)")
     crc = struct.unpack("<I", data[-4:])[0]
     if zlib.crc32(data[:-4]) & 0xFFFFFFFF != crc:
         raise FormatError("CRC mismatch")

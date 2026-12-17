@@ -1,5 +1,5 @@
-import flightcompact
+import volight
 
 
 def test_version():
-    assert flightcompact.__version__
+    assert volight.__version__

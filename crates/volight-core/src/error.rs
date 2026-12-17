@@ -2,7 +2,7 @@ use std::fmt;
 
 #[derive(Debug)]
 pub enum Error {
-    /// The bytes are not a valid `.igz` or `.igzpack` file.
+    /// The bytes are not a valid `.vlt` or `.vltpack` file.
     Format(String),
     /// The track cannot be encoded (no usable fix, value out of the range of the format).
     Encode(String),

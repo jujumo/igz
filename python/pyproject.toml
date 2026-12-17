@@ -1,7 +1,7 @@
 [project]
-name = "flightcompact"
+name = "volight"
 version = "0.1.0"
-description = "Compact representation of paragliding flights (IGC <-> IGZ)"
+description = "Compact representation of paragliding flights (IGC <-> Volight)"
 authors = [
     { name = "jmorat", email = "ju.jumo@gmail.com" }
 ]
@@ -12,8 +12,8 @@ dependencies = [
 ]
 
 [project.scripts]
-igz-py = "flightcompact.cli:main"
-igz-bench = "flightcompact.benchmark:main"
+volight-py = "volight.cli:main"
+volight-bench = "volight.benchmark:main"
 
 [project.optional-dependencies]
 plot = [

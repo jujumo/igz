@@ -85,7 +85,7 @@ pub struct Flight {
     pub version: u8,
 }
 
-/// Counts shown by `igz inspect`.
+/// Counts shown by `volight inspect`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
     pub elements: usize,

@@ -49,6 +49,6 @@ def to_track(flight: Flight, period: int | None = None) -> Track:
 
 def to_igc(flight: Flight, period: int | None = None) -> str:
     tr = to_track(flight, period)
-    comments = [f"IGZ reconstructed track, format v{flight.version}, eps_xt={flight.eps_xt} m "
+    comments = [f"Volight reconstructed track, format v{flight.version}, eps_xt={flight.eps_xt} m "
                 f"eps_at={flight.eps_at} m eps_v={flight.eps_v} m"]
     return write_igc(tr, comments=comments)

@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-IGZ: compact, lossy format for paragliding flights (IGC), with two implementations: the `igz` native
-tool in Rust (`crates/`, the one that is distributed) and the `flightcompact` Python toolbox (`python/`,
+Volight: compact, lossy format for paragliding flights (IGC), with two implementations: the `volight` native
+tool in Rust (`crates/`, the one that is distributed) and the `volight` Python toolbox (`python/`,
 the reference implementation). Specification in [FORMAT.md](FORMAT.md), modules and milestones in
 [PLAN.md](PLAN.md).
 
@@ -15,16 +15,16 @@ the reference implementation). Specification in [FORMAT.md](FORMAT.md), modules 
   to Rust, which must write the same bytes; then run `scripts/make_golden.py` and commit `testdata/`.
 - Neither language calls the other. They share only FORMAT.md and `testdata/`.
 - Rust: `cargo fmt` and `cargo clippy --all-targets` clean; numpy semantics (round half to even,
-  `interp`, `unwrap`, `searchsorted`) live in `crates/igz-core/src/num.rs`, use them rather than `f64::round`.
+  `interp`, `unwrap`, `searchsorted`) live in `crates/volight-core/src/num.rs`, use them rather than `f64::round`.
 - Vocabulary from FORMAT.md § 1.2: fix, leg (segment or spiral), link, node, performance figures.
 
 ## Layout
 
-- `Cargo.toml`: Rust workspace. `crates/igz-core/`: library (same module names as the Python package).
-  `crates/igz-cli/`: the `igz` binary (clap, rayon).
-- `python/`: the `flightcompact` package (`python/src/` layout, `python/pyproject.toml`) and its pytest
-  suite in `python/tests/`; module roles in PLAN.md. Its command is `igz-py`.
-- `testdata/`: golden vectors (`.igc` and the expected `.igz`), written by `scripts/make_golden.py`,
+- `Cargo.toml`: Rust workspace. `crates/volight-core/`: library (same module names as the Python package).
+  `crates/volight-cli/`: the `volight` binary (clap, rayon).
+- `python/`: the `volight` package (`python/src/` layout, `python/pyproject.toml`) and its pytest
+  suite in `python/tests/`; module roles in PLAN.md. Its command is `volight-py`.
+- `testdata/`: golden vectors (`.igc` and the expected `.vlt`), written by `scripts/make_golden.py`,
   checked by both test suites.
 - `scripts/compare_impl.py`: encodes a directory of IGC files with both implementations and compares.
 - `scripts/fetch_samples.sh`: downloads the sample IGC tracks into `data/samples/`.
@@ -41,8 +41,8 @@ Rust:
 
 ```sh
 cargo test                             # unit tests and golden vectors
-cargo build --release                  # target/release/igz
-./target/release/igz --help
+cargo build --release                  # target/release/volight
+./target/release/volight --help
 ```
 
 Python, local conda environment in `.conda/` (git-ignored):
@@ -50,8 +50,8 @@ Python, local conda environment in `.conda/` (git-ignored):
 ```sh
 conda create -p ./.conda python=3.12 pip && ./.conda/bin/python -m pip install -e "python/[plot]" pytest
 ./.conda/bin/python -m pytest python   # ~55 s with the samples
-./.conda/bin/igz-py --help
-./.conda/bin/igz-bench --help          # sweep (rate-distortion), corpus (storage benchmark)
+./.conda/bin/volight-py --help
+./.conda/bin/volight-bench --help          # sweep (rate-distortion), corpus (storage benchmark)
 bash scripts/fetch_samples.sh          # sample tracks into data/samples/
 ./.conda/bin/python scripts/compare_impl.py data/samples   # Rust against Python, needs the release build
 ```

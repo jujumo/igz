@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use igz_core::model::Timeline;
-use igz_core::pack::{append_pack, write_pack, PackReader};
-use igz_core::query::{closest_approach, Verdict};
-use igz_core::{check_guarantees, decode_flight, encode_flight, encode_track, parse_igc, to_igc, Params};
+use volight_core::model::Timeline;
+use volight_core::pack::{append_pack, write_pack, PackReader};
+use volight_core::query::{closest_approach, Verdict};
+use volight_core::{check_guarantees, decode_flight, encode_flight, encode_track, parse_igc, to_igc, Params};
 
 const CASES: [&str; 4] = ["clean", "noisy", "tight_right_drift", "wide_sink"];
 
@@ -21,14 +21,14 @@ fn same_bytes_as_the_reference() {
         assert_eq!(check_guarantees(&flight, &prep, 1e-6), Vec::<String>::new(), "{case}");
         assert!(flight.stats().spirals > 0, "{case}: no spiral found");
         let data = encode_flight(&flight).unwrap();
-        assert!(data == testdata(&format!("{case}.igz")), "{case}: bytes differ from the Python reference");
+        assert!(data == testdata(&format!("{case}.vlt")), "{case}: bytes differ from the Python reference");
     }
 }
 
 #[test]
 fn decode_gives_back_the_model() {
     for case in CASES {
-        let data = testdata(&format!("{case}.igz"));
+        let data = testdata(&format!("{case}.vlt"));
         let flight = decode_flight(&data).unwrap();
         assert_eq!(encode_flight(&flight).unwrap(), data, "{case}");
         assert_eq!(flight.meta.pilot.as_deref(), Some("A. Pilot"));
@@ -46,7 +46,7 @@ fn reconstructed_track_stays_close() {
         assert_eq!(rebuilt.len() as i64, Timeline::new(&flight).t_end + 1, "{case}");
         // each original fix is near the rebuilt fix of the same time: the spiral is re-synthesised,
         // so the bound is the turn diameter plus the tolerances, not the tolerances alone
-        let proj = igz_core::reconstruct::projection(&flight);
+        let proj = volight_core::reconstruct::projection(&flight);
         for i in 0..prep.len() {
             let k = rebuilt.t.binary_search(&(prep.t[i] as i64 + flight.t0)).unwrap();
             let (x, y) = proj.forward(rebuilt.lat[k], rebuilt.lon[k]);
@@ -59,7 +59,7 @@ fn reconstructed_track_stays_close() {
 
 #[test]
 fn damaged_files_are_rejected() {
-    let data = testdata("noisy.igz");
+    let data = testdata("noisy.vlt");
     for n in 0..data.len() {
         assert!(decode_flight(&data[..n]).is_err(), "truncated at {n}");
     }
@@ -86,10 +86,10 @@ fn damaged_files_are_rejected() {
 #[test]
 fn pack_round_trip_and_query() {
     let mut items: Vec<(String, Vec<u8>)> =
-        CASES.iter().map(|c| (c.to_string(), testdata(&format!("{c}.igz")))).collect();
+        CASES.iter().map(|c| (c.to_string(), testdata(&format!("{c}.vlt")))).collect();
     // enough flights for a dictionary to be trained
     for k in 0..8 {
-        items.push((format!("copy{k}"), testdata("noisy.igz")));
+        items.push((format!("copy{k}"), testdata("noisy.vlt")));
     }
     let pack = PackReader::new(write_pack(&items[..11], 4096, 3).unwrap()).unwrap();
     assert_eq!(pack.len(), 11);

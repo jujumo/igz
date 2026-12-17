@@ -6,8 +6,8 @@ import datetime as dt
 
 import numpy as np
 
-from flightcompact.geo import Projection
-from flightcompact.igc import Track
+from volight.geo import Projection
+from volight.igc import Track
 
 LAT0, LON0 = 45.0, 6.0
 

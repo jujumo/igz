@@ -1,13 +1,13 @@
-# flightcompact
+# volight
 
-**IGZ** ("IGC zip", extension `.igz`): a compact, lossy representation of paragliding flights recorded
+**Volight** ("vol" + "light", extension `.vlt`): a compact, lossy representation of paragliding flights recorded
 as IGC, with two implementations of the same format in this repository:
 
-- **`igz`, a native command-line tool written in Rust** (`crates/`): one self-contained program for
+- **`volight`, a native command-line tool written in Rust** (`crates/`): one self-contained program for
   Linux, macOS and Windows, made to convert large corpora (about 4 ms per flight and per core). This is
   the one to install and to run at scale.
-- **`flightcompact`, a Python toolbox** (`python/`): the reference implementation, where the format is
-  designed and evaluated (similarity metrics, plots, KML export, benchmarks). Its command is `igz-py`.
+- **`volight`, a Python toolbox** (`python/`): the reference implementation, where the format is
+  designed and evaluated (similarity metrics, plots, KML export, benchmarks). Its command is `volight-py`.
 
 Both write the same bytes: see [Two implementations](#two-implementations).
 
@@ -17,7 +17,7 @@ Both write the same bytes: see [Two implementations](#two-implementations).
 ## Motivation
 
 Training models on flight tracks takes a very large number of flights, and IGC is a verbose format:
-one text line per GPS fix, about 400 kB for a three-hour flight. `flightcompact` is a lossy compressed
+one text line per GPS fix, about 400 kB for a three-hour flight. `volight` is a lossy compressed
 format designed for machine-learning methods rather than for flight validation.
 
 - **Small.** A flight is described as a sequence of *legs* — straight segments and thermalling
@@ -38,8 +38,8 @@ The format, its guarantees and the similarity metrics used to evaluate the loss 
 
 ![Original, compact and reconstructed tracks in Google Earth](docs/google_earth.jpg)
 
-*A flight in Google Earth (`igz-py kml flight.igz --igc flight.igc --reconstructed --kmz`): the original
-IGC track in red; the IGZ model as tubes for the segments (radius: mean lateral deviation) and
+*A flight in Google Earth (`volight-py kml flight.vlt --igc flight.igc --reconstructed --kmz`): the original
+IGC track in red; the Volight model as tubes for the segments (radius: mean lateral deviation) and
 cylinders for the thermals (radius: mean turn radius; axis: drift of the spiral centre), coloured by
 vertical speed; and the track reconstructed from the model in blue, with corners rounded and U-turns
 drawn as racket loops.*
@@ -47,17 +47,17 @@ drawn as racket loops.*
 ## Install
 
 ```sh
-git clone https://github.com/jujumo/igz.git
-cd igz
+git clone https://github.com/jujumo/volight.git
+cd volight
 ```
 
-### The `igz` tool (Rust)
+### The `volight` tool (Rust)
 
 Needs the Rust toolchain (<https://rustup.rs>, Rust ≥ 1.77) and a C compiler (for zstd). The same
 commands work on Linux, macOS and Windows:
 
 ```sh
-cargo install --path crates/igz-cli      # builds and installs `igz` in ~/.cargo/bin
+cargo install --path crates/volight-cli      # builds and installs `volight` in ~/.cargo/bin
 cargo test                               # unit tests and golden vectors
 ```
 
@@ -102,56 +102,56 @@ bash scripts/fetch_samples.sh
 
 ## Usage
 
-### `igz` (Rust)
+### `volight` (Rust)
 
 ```sh
-igz convert corpus/ -d out/                                # every .igc under corpus/ -> out/**/*.igz, all cores
-igz convert corpus/ -o corpus.igzpack                      # same, into one archive
-igz convert corpus/ -d out/ --check -j 8                   # guarantees checked, 8 threads
-igz encode flight.igc -o flight.igz                        # IGC -> IGZ, default tolerances
-igz encode a.igc b.igc -d out/ --eps-xt 50 --eps-at 100 --eps-v 20  # coarser, smaller
-igz encode flight.igc --no-pilot --check                   # anonymised, guarantees asserted
-igz decode flight.igz -o flight.igc                        # IGZ -> plausible IGC track
-igz inspect flight.igz --legs                              # header, statistics, legs
-igz pack out/*.igz -o corpus.igzpack                       # archive with shared zstd dictionary
-igz pack new/*.igz -o corpus.igzpack --append
-igz ls corpus.igzpack                                      # list flights
-igz unpack corpus.igzpack -d out/ --name some-flight       # random access
-igz near corpus.igzpack --lat 45.80 --lon 6.21 --radius 500   # flights passing near a point
+volight convert corpus/ -d out/                                # every .igc under corpus/ -> out/**/*.vlt, all cores
+volight convert corpus/ -o corpus.vltpack                      # same, into one archive
+volight convert corpus/ -d out/ --check -j 8                   # guarantees checked, 8 threads
+volight encode flight.igc -o flight.vlt                        # IGC -> Volight, default tolerances
+volight encode a.igc b.igc -d out/ --eps-xt 50 --eps-at 100 --eps-v 20  # coarser, smaller
+volight encode flight.igc --no-pilot --check                   # anonymised, guarantees asserted
+volight decode flight.vlt -o flight.igc                        # Volight -> plausible IGC track
+volight inspect flight.vlt --legs                              # header, statistics, legs
+volight pack out/*.vlt -o corpus.vltpack                       # archive with shared zstd dictionary
+volight pack new/*.vlt -o corpus.vltpack --append
+volight ls corpus.vltpack                                      # list flights
+volight unpack corpus.vltpack -d out/ --name some-flight       # random access
+volight near corpus.vltpack --lat 45.80 --lon 6.21 --radius 500   # flights passing near a point
 ```
 
-`igz convert` keeps the sub-directories of its input, skips the flights whose `.igz` file already
+`volight convert` keeps the sub-directories of its input, skips the flights whose `.vlt` file already
 exists (so an interrupted run can be started again; `--force` converts everything), reports the
 flights that cannot be converted and goes on, and ends with a non-zero status if any failed.
 
-`igz near` answers `yes`, `no` or `maybe` from the legs and the guaranteed tolerances, without
+`volight near` answers `yes`, `no` or `maybe` from the legs and the guaranteed tolerances, without
 reconstructing the fixes; archives are first filtered by the bounding box stored in their index.
 
-### `igz-py` (Python)
+### `volight-py` (Python)
 
-`igz-py` has the same `encode`, `decode`, `inspect`, `pack`, `unpack`, `ls` and `near` commands (no
+`volight-py` has the same `encode`, `decode`, `inspect`, `pack`, `unpack`, `ls` and `near` commands (no
 `convert`), plus the evaluation tools:
 
 ```sh
-igz-py eval flight.igc flight.igz                             # similarity metrics, guarantee check
-igz-py plot flight.igc flight.igz -o flight.png               # original vs model (matplotlib)
-igz-py kml flight.igz --kmz                                   # Google Earth: cylinders, speed colours
-igz-py kml flight.igz --igc flight.igc --reconstructed --no-segments --kmz  # original (red), cylinders, rebuilt (blue)
-igz-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
-igz-bench corpus data/corpus -o data/benchmark/run1                     # storage vs IGC and lossless packs
+volight-py eval flight.igc flight.vlt                             # similarity metrics, guarantee check
+volight-py plot flight.igc flight.vlt -o flight.png               # original vs model (matplotlib)
+volight-py kml flight.vlt --kmz                                   # Google Earth: cylinders, speed colours
+volight-py kml flight.vlt --igc flight.igc --reconstructed --no-segments --kmz  # original (red), cylinders, rebuilt (blue)
+volight-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
+volight-bench corpus data/corpus -o data/benchmark/run1                     # storage vs IGC and lossless packs
 ```
 
 From Python:
 
 ```python
-from flightcompact.igc import read_igc
-from flightcompact.fit import encode_track
-from flightcompact.codec import encode_flight, decode_flight
-from flightcompact.reconstruct import to_igc
-from flightcompact.query import closest_approach
+from volight.igc import read_igc
+from volight.fit import encode_track
+from volight.codec import encode_flight, decode_flight
+from volight.reconstruct import to_igc
+from volight.query import closest_approach
 
 flight, prep = encode_track(read_igc("flight.igc"))
-data = encode_flight(flight)                      # bytes of the .igz file
+data = encode_flight(flight)                      # bytes of the .vlt file
 igc_text = to_igc(decode_flight(data))
 print(closest_approach(flight, 45.80, 6.21).within(500))
 ```
@@ -161,7 +161,7 @@ than the lossless baseline (see [Benchmark](#benchmark) and FORMAT § 6.5).
 
 ## Benchmark
 
-`igz-bench corpus` on 441 personal paragliding flights (551.6 h, 87.5 MB of IGC, 1 s sampling),
+`volight-bench corpus` on 441 personal paragliding flights (551.6 h, 87.5 MB of IGC, 1 s sampling),
 default tolerances 25 / 50 / 10 m. Two references: **refA** is the raw IGC files, **refB** the
 realistic standard way to store them, a solid `tar.xz`. Columns `refA / variant` and `refB / variant`
 are how many times smaller than the reference the variant is.
@@ -177,9 +177,9 @@ are how many times smaller than the reference the variant is.
 | IGC, solid tar + xz -9e (refB) | yes | no | 9.09 MB | × 9.6 | × 1.00 |
 | fixes only, deltas + zstd per flight (baseline) | yes | yes | 2.45 MB | × 35.8 | × 3.72 |
 | fixes only, deltas, solid zstd --long | yes | no | 2.41 MB | × 36.3 | × 3.77 |
-| IGZ files | no | yes | 1.01 MB | × 86.9 | × 9.03 |
-| .igzpack (shared dictionary) | no | yes | 835.99 kB | × 104.6 | × 10.87 |
-| .igzpack + xz -9e | no | no | 818.95 kB | × 106.8 | × 11.10 |
+| Volight files | no | yes | 1.01 MB | × 86.9 | × 9.03 |
+| .vltpack (shared dictionary) | no | yes | 835.99 kB | × 104.6 | × 10.87 |
+| .vltpack + xz -9e | no | no | 818.95 kB | × 106.8 | × 11.10 |
 
 - **IGC files (refA)**: the raw IGC files, uncompressed.
 - **IGC, B records only**: only the `B` lines (fixes) are kept; headers and other records are dropped.
@@ -195,13 +195,13 @@ are how many times smaller than the reference the variant is.
   coded as differences between consecutive fixes and compressed with zstd per flight; the reference
   lossless codec dedicated to tracks.
 - **fixes only, deltas, solid zstd --long**: the same delta coding, all flights compressed as one stream.
-- **IGZ files**: one lossy `.igz` file per flight, within the guaranteed tolerances.
-- **.igzpack (shared dictionary)**: all IGZ flights in one archive with a shared zstd dictionary,
+- **Volight files**: one lossy `.vlt` file per flight, within the guaranteed tolerances.
+- **.vltpack (shared dictionary)**: all Volight flights in one archive with a shared zstd dictionary,
   each flight still readable on its own.
-- **.igzpack + xz -9e**: the `.igzpack` compressed again with xz; it gains only 2 %, so the IGZ
+- **.vltpack + xz -9e**: the `.vltpack` compressed again with xz; it gains only 2 %, so the Volight
   payload is already close to incompressible.
 
-IGZ is 2.4 times smaller than the lossless baseline; the ratio to IGC grows with flight duration
+Volight is 2.4 times smaller than the lossless baseline; the ratio to IGC grows with flight duration
 (× 79 under 1 h, × 92 over 3 h).
 
 ## Two implementations
@@ -209,7 +209,7 @@ IGZ is 2.4 times smaller than the lossless baseline; the ratio to IGC grows with
 The format is defined by [FORMAT.md](FORMAT.md). The Python package is its reference implementation;
 the Rust crates follow it function by function and are expected to write **the same bytes**.
 
-- `testdata/` holds golden vectors: small synthetic IGC files and the `.igz` bytes written by Python
+- `testdata/` holds golden vectors: small synthetic IGC files and the `.vlt` bytes written by Python
   (`scripts/make_golden.py`). `cargo test` and `pytest` both check them.
 - `scripts/compare_impl.py <dirs>` encodes every IGC file of a directory with both and lists the
   differences; the Rust output of a differing file is checked against the guarantees of FORMAT § 5.

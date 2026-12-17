@@ -1,4 +1,4 @@
-//! `.igz` binary serialisation (FORMAT § 6).
+//! `.vlt` binary serialisation (FORMAT § 6).
 
 use crate::date::Date;
 use crate::error::{format_err, Error, Result};
@@ -166,7 +166,7 @@ pub fn leg_size(g: &Leg) -> usize {
     w.buf.len()
 }
 
-/// Bytes of the `.igz` file of a flight.
+/// Bytes of the `.vlt` file of a flight.
 pub fn encode_flight(f: &Flight) -> Result<Vec<u8>> {
     let mut w = Writer::default();
     w.raw(MAGIC);
@@ -245,13 +245,13 @@ pub fn encode_flight(f: &Flight) -> Result<Vec<u8>> {
     Ok(w.buf)
 }
 
-/// Read the bytes of a `.igz` file.
+/// Read the bytes of a `.vlt` file.
 pub fn decode_flight(data: &[u8]) -> Result<Flight> {
     if data.len() < 4 + 1 + 1 + 4 {
         return format_err("file too short");
     }
     if &data[..4] != MAGIC {
-        return format_err("not an IGZ file (bad magic)");
+        return format_err("not a Volight file (bad magic)");
     }
     let (body, crc) = data.split_at(data.len() - 4);
     if crc32fast::hash(body).to_le_bytes() != crc {

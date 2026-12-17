@@ -1,4 +1,4 @@
-//! `.igzpack` corpus archive (FORMAT § 7).
+//! `.vltpack` corpus archive (FORMAT § 7).
 
 use crate::codec::{decode_flight, Reader, Writer};
 use crate::error::{format_err, Error, Result};
@@ -111,7 +111,7 @@ pub struct PackReader {
 impl PackReader {
     pub fn new(data: Vec<u8>) -> Result<PackReader> {
         if data.len() < 5 + FOOTER || &data[..4] != MAGIC {
-            return format_err("not an IGZ archive (bad magic)");
+            return format_err("not a Volight archive (bad magic)");
         }
         let (dictionary, index, count) = {
             let mut r = Reader::new(&data);
@@ -149,7 +149,7 @@ impl PackReader {
         self.entries.is_empty()
     }
 
-    /// `.igz` bytes of flight `i`.
+    /// `.vlt` bytes of flight `i`.
     pub fn blob(&self, i: usize) -> Result<Vec<u8>> {
         let e = &self.entries[i];
         let end = e.offset.checked_add(e.size).filter(|&end| end <= self.index_offset as u64);
@@ -205,7 +205,7 @@ fn finish(mut w: Writer, entries: &[Entry]) -> Vec<u8> {
     w.buf
 }
 
-/// Bytes of a new archive made of `(name, igz bytes)` items.
+/// Bytes of a new archive made of `(name, vlt bytes)` items.
 pub fn write_pack(items: &[(String, Vec<u8>)], dict_size: usize, level: i32) -> Result<Vec<u8>> {
     let blobs: Vec<&[u8]> = items.iter().map(|(_, b)| b.as_slice()).collect();
     let dictionary = train(&blobs, dict_size);

@@ -1,6 +1,6 @@
 [package]
-name = "igz-core"
-description = "IGZ: compact, lossy format for paragliding flights (library)"
+name = "volight-core"
+description = "Volight: compact, lossy format for paragliding flights (library)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the golden vectors of ``testdata/``: small synthetic IGC files and the ``.igz`` bytes that the
+"""Writes the golden vectors of ``testdata/``: small synthetic IGC files and the ``.vlt`` bytes that the
 Python reference implementation produces for them at default tolerances.
 
     python scripts/make_golden.py
@@ -18,9 +18,9 @@ sys.path.insert(0, str(ROOT / "python" / "tests"))
 
 from synth import basic_flight  # noqa: E402
 
-from flightcompact.codec import encode_flight  # noqa: E402
-from flightcompact.fit import encode_track  # noqa: E402
-from flightcompact.igc import parse_igc, write_igc  # noqa: E402
+from volight.codec import encode_flight  # noqa: E402
+from volight.fit import encode_track  # noqa: E402
+from volight.igc import parse_igc, write_igc  # noqa: E402
 
 CASES = {
     "clean": dict(),
@@ -38,7 +38,7 @@ def main() -> None:
         flight, _ = encode_track(parse_igc(igc))
         data = encode_flight(flight)
         (out / f"{name}.igc").write_bytes(igc)
-        (out / f"{name}.igz").write_bytes(data)
+        (out / f"{name}.vlt").write_bytes(data)
         print(f"{name}: {len(igc)} -> {len(data)} bytes, {flight.stats()}")
 
 

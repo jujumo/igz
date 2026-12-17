@@ -6,9 +6,9 @@ import json
 import pytest
 from synth import basic_flight
 
-from flightcompact.benchmark import main, run_benchmark
-from flightcompact.igc import write_igc
-from flightcompact.pack import PackReader
+from volight.benchmark import main, run_benchmark
+from volight.igc import write_igc
+from volight.pack import PackReader
 
 
 def _corpus(tmp_path, n):
@@ -28,22 +28,22 @@ def test_benchmark_outputs(tmp_path):
     assert s["violations"] == 0
 
     rows = list(csv.DictReader(open(out / "flights.csv")))
-    assert len(rows) == 9 and "_igz" not in rows[0]
+    assert len(rows) == 9 and "_vlt" not in rows[0]
     v = {x["key"]: x for x in s["variants"]}
-    for key in ("igc", "igc_b", "igc_zstd", "igc_xz", "baseline", "igz"):
+    for key in ("igc", "igc_b", "igc_zstd", "igc_xz", "baseline", "vlt"):
         assert v[key]["bytes"] == sum(int(r[key]) for r in rows)
-    assert v["igz"]["bytes"] < v["baseline"]["bytes"] < v["igc_tar_xz"]["bytes"] < v["igc"]["bytes"]
+    assert v["vlt"]["bytes"] < v["baseline"]["bytes"] < v["igc_tar_xz"]["bytes"] < v["igc"]["bytes"]
     assert v["igc_b"]["bytes"] <= v["igc"]["bytes"]
-    assert v["igzpack"]["bytes"] == (out / "corpus.igzpack").stat().st_size
-    assert len(PackReader(out / "corpus.igzpack")) == 9
+    assert v["vltpack"]["bytes"] == (out / "corpus.vltpack").stat().st_size
+    assert len(PackReader(out / "corpus.vltpack")) == 9
     assert s["refs"] == dict(a="igc", b="igc_tar_xz") and v["igc_tar_xz"]["ref_b_ratio"] == 1
-    assert v["igzpack_xz"]["bytes"] > 0 and v["igc"]["ref_a_ratio"] == 1
+    assert v["vltpack_xz"]["bytes"] > 0 and v["igc"]["ref_a_ratio"] == 1
 
-    c = s["ci95"]["igc_vs_igz"]
+    c = s["ci95"]["igc_vs_vlt"]
     assert c["lo"] <= c["ratio"] <= c["hi"]
     assert s["convergence"][-1]["flights"] == 9
     assert json.loads((out / "summary.json").read_text())["flights"] == 9
-    assert "| IGZ files |" in (out / "summary.md").read_text()
+    assert "| Volight files |" in (out / "summary.md").read_text()
 
 
 def test_benchmark_small_corpus_and_options(tmp_path):
@@ -58,7 +58,7 @@ def test_benchmark_small_corpus_and_options(tmp_path):
 def test_benchmark_cli(tmp_path, capsys):
     d = _corpus(tmp_path, 2)
     assert main(["corpus", str(d), "-o", str(tmp_path / "out"), "-j", "1", "-q"]) == 0
-    assert "IGZ storage benchmark" in capsys.readouterr().out
+    assert "Volight storage benchmark" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main(["corpus", str(tmp_path / "out"), "-o", str(tmp_path / "out2")])
 

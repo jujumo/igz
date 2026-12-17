@@ -1,4 +1,4 @@
-# Builds the `igz` binary for each platform when a tag `v*` is pushed, and attaches the archives to the
+# Builds the `volight` binary for each platform when a tag `v*` is pushed, and attaches the archives to the
 # GitHub release of that tag.
 name: Release
 
@@ -27,18 +27,18 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - run: cargo test --release --target ${{ matrix.target }}
-      - run: cargo build --release --target ${{ matrix.target }} -p igz-cli
+      - run: cargo build --release --target ${{ matrix.target }} -p volight-cli
       - name: Archive
         shell: bash
         run: |
-          name="igz-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="volight-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir "$name"
           cp README.md FORMAT.md "$name/"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "target/${{ matrix.target }}/release/igz.exe" "$name/"
+            cp "target/${{ matrix.target }}/release/volight.exe" "$name/"
             7z a "$name.zip" "$name"
           else
-            cp "target/${{ matrix.target }}/release/igz" "$name/"
+            cp "target/${{ matrix.target }}/release/volight" "$name/"
             tar czf "$name.tar.gz" "$name"
           fi
       - name: Upload to the release
@@ -49,4 +49,4 @@ jobs:
           shopt -s nullglob
           # the jobs of the matrix run at the same time: the first one creates the release
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes || true
-          gh release upload "$GITHUB_REF_NAME" igz-*.tar.gz igz-*.zip --clobber
+          gh release upload "$GITHUB_REF_NAME" volight-*.tar.gz volight-*.zip --clobber

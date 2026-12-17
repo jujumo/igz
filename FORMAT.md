@@ -1,4 +1,4 @@
-# FORMAT — IGZ, compact representation of paragliding flights
+# FORMAT — Volight, compact representation of paragliding flights
 
 Document version: v0 (before implementation). Numeric values marked *(to be calibrated)* are starting
 points, to be tuned on real tracks before freezing v1.
@@ -9,7 +9,7 @@ A flight recorded as IGC is a sequence of GPS points, typically one per second. 
 
 1. a **flight model** made of legs (segments and spirals);
 2. the **guarantees** the encoder must honour (bounded, configurable loss);
-3. a **per-flight binary format**, **IGZ** ("IGC zip", extension `.igz`), and a **corpus archive** (`.igzpack`);
+3. a **per-flight binary format**, **Volight** ("vol" + "light", extension `.vlt`), and a **corpus archive** (`.vltpack`);
 4. the **reconstruction** back to IGC and the **similarity metrics** that measure the loss.
 
 The format is **lossy with bounded error**. It is not meant to replace IGC as proof of flight: the
@@ -227,7 +227,7 @@ guarantees, only compactness.
 
 ## 5. Guarantees and performance figures
 
-Tolerances are chosen at encoding time and **written in the header**. A conforming `.igz` file satisfies
+Tolerances are chosen at encoding time and **written in the header**. A conforming `.vlt` file satisfies
 the inequalities below for every valid fix of the original track (after cleaning).
 
 | Tolerance | Applies to | Default *(to be calibrated)* |
@@ -294,7 +294,7 @@ actually happened within the leg. They show:
 - `GROUND`: `|p_i − P| ≤ eps_xt` and `|z_i − z| ≤ eps_v`.
 - `GAP`: no fix, no guarantee.
 
-## 6. Per-flight binary format (`.igz`)
+## 6. Per-flight binary format (`.vlt`)
 
 ### 6.1 Conventions
 
@@ -367,7 +367,7 @@ After a `RAW` element the current state is its last fix.
 ### 6.5 Size
 
 A segment or spiral leg costs 11 to 15 bytes (6 of which are performance figures), a link 3 to 5.
-Measured on the 38 sample tracks (`igz-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4`), no bound
+Measured on the 38 sample tracks (`volight-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4`), no bound
 violation at any setting:
 
 | Tolerances (`eps_xt`/`eps_at`/`eps_v`, m) | Median bytes per flight hour | Total vs IGC | Total vs lossless baseline | Median RMS error, vertical / horizontal (segments) |
@@ -382,16 +382,16 @@ The lossless baseline is the `B` fixes at IGC resolution, second-order deltas, v
 few fixes, and many fall back to `RAW`. In an archive (§ 7), zstd with a shared dictionary removes a
 further 15–20 %.
 
-## 7. Corpus archive (`.igzpack`)
+## 7. Corpus archive (`.vltpack`)
 
-`.igz` files are too small for a general-purpose compressor to gain much on its own; grouped together,
+`.vlt` files are too small for a general-purpose compressor to gain much on its own; grouped together,
 they share a lot of structure. The archive contains:
 
 | Block | Content |
 |---|---|
 | Preamble | magic `IGZP`, version (`u8`) |
 | Dictionary | length (`uv`) then a zstd dictionary trained on a sample of the corpus (length 0 = none) |
-| Blobs | each `.igz` compressed individually with zstd and the dictionary |
+| Blobs | each `.vlt` compressed individually with zstd and the dictionary |
 | Index | per flight: `name` (`uv` length + UTF-8), `offset`, `size` (compressed), `raw_size`, `date`, `t0`, `duration` (6 × `uv`), `lat0`, `lon0`, bounding box `lat_min`, `lat_max`, `lon_min`, `lon_max` (6 × `sv`, 1/60000°), `src_hash` (8 bytes) |
 | Footer | index offset (`u64le`), number of flights (`u32le`), `crc32` of the index (`u32le`) |
 

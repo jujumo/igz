@@ -1,6 +1,6 @@
-# Development plan — `flightcompact` toolbox
+# Development plan — `volight` toolbox
 
-Python toolbox converting IGC → IGZ (`.igz`, `.igzpack`) and reconstructing IGZ → IGC, following
+Python toolbox converting IGC → Volight (`.vlt`, `.vltpack`) and reconstructing Volight → IGC, following
 the specification in [FORMAT.md](FORMAT.md).
 
 ## Technical choices
@@ -8,8 +8,8 @@ the specification in [FORMAT.md](FORMAT.md).
 - Two implementations of the format: Python (`python/`, reference, where the format is designed and
   evaluated) and Rust (`crates/`, the distributed tool, made for large corpora). They share FORMAT.md and
   the golden vectors of `testdata/`, and write the same bytes.
-- Rust: workspace of two crates, `igz-core` (library, modules named as the Python ones below, without
-  metrics, kml, plot, baseline and benchmark) and `igz-cli` (the `igz` binary: `encode`, `decode`,
+- Rust: workspace of two crates, `volight-core` (library, modules named as the Python ones below, without
+  metrics, kml, plot, baseline and benchmark) and `volight-cli` (the `volight` binary: `encode`, `decode`,
   `convert`, `inspect`, `pack`, `unpack`, `ls`, `near`). Dependencies: `zstd`, `crc32fast`, `sha2`; `clap`,
   `rayon`, `walkdir`, `anyhow` for the binary.
 - Python: `python/src/` layout, Python ≥ 3.11; local conda environment `.conda/` (or venv, or `uv`), see README.
@@ -19,23 +19,23 @@ the specification in [FORMAT.md](FORMAT.md).
 ## Modules
 
 ```
-python/src/flightcompact/
+python/src/volight/
   igc.py          IGC reading/writing (H, I, B) -> Track (numpy arrays)
   geo.py          local stereographic projection and its inverse
   preprocess.py   cleaning, gaps, take-off/landing, speed, heading, turn rate, vario
   segment.py      spiral detection (FORMAT § 4)
   fit.py          encoder: constrained 4D polyline (fixes or sliding centre), links, RAW, figures
   model.py        Flight / Leg dataclasses, Timeline evaluation, sliding centre, guarantee checking
-  codec.py        .igz binary serialisation (varints, CRC)
-  pack.py         .igzpack archive (zstd dictionary, index)
+  codec.py        .vlt binary serialisation (varints, CRC)
+  pack.py         .vltpack archive (zstd dictionary, index)
   baseline.py     lossless baseline (deltas + zstd)
-  benchmark.py    igz-bench sweep | corpus: rate-distortion sweep; storage over a corpus vs IGC and lossless packs
-  reconstruct.py  IGZ -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
+  benchmark.py    volight-bench sweep | corpus: rate-distortion sweep; storage over a corpus vs IGC and lossless packs
+  reconstruct.py  Volight -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
   metrics.py      similarity metrics, score S (FORMAT § 9)
   query.py        distance from a flight to a point, on the legs
-  kml.py          IGZ -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
+  kml.py          Volight -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
   plot.py         PNG of original vs model (matplotlib)
-  cli.py          igz-py encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near
+  cli.py          volight-py encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near
 python/tests/
 testdata/         golden vectors shared with the Rust tests
 data/samples/     sample tracks (not in git)
@@ -48,12 +48,12 @@ data/samples/     sample tracks (not in git)
 | **M0** | Project skeleton. 38 varied public tracks via `scripts/fetch_samples.sh` (test files of `igc-xc-score` and `igc_lib`: a dozen loggers, periods from 1 to 8 s, flights from 0.1 to 11 h, intermediate landings, duplicate fixes, 2 sailplane tracks). | done |
 | **M1** | `FORMAT.md` v0. | done |
 | **M2** | `igc.py`, `geo.py`, `baseline.py`, geometric metrics. | done: IGC ↔ Track round trip (`LAD`/`LOD`, midnight, date formats); baseline measured |
-| **M3** | `preprocess.py`, `segment.py`, `igz plot`. | done in code; § 4 thresholds still to be calibrated by eye with `igz plot` |
+| **M3** | `preprocess.py`, `segment.py`, `volight plot`. | done in code; § 4 thresholds still to be calibrated by eye with `volight plot` |
 | **M4** | `fit.py`, `RAW` fallback. | done: no violation on the 38 samples, at 0.5× to 4× the default tolerances |
 | **M5** | `model.py`, `codec.py`, IGC reconstruction. | done |
-| **M6** | `pack.py`, full CLI, rate–distortion bench. | done: `igz-bench sweep`, measured sizes in FORMAT § 6.5; `FORMAT.md` v1 not frozen yet |
-| **M7** | `kml.py`, `igz kml`. | done in code; to be checked by eye in Google Earth |
-| **M8** | `benchmark.py`, `igz-bench corpus`. | done in code, checked on 10 samples; to be run on ~1000 flights (± 5 % on the IGC/IGZ ratio), corpus from `scripts/fetch_corpus.py` |
+| **M6** | `pack.py`, full CLI, rate–distortion bench. | done: `volight-bench sweep`, measured sizes in FORMAT § 6.5; `FORMAT.md` v1 not frozen yet |
+| **M7** | `kml.py`, `volight kml`. | done in code; to be checked by eye in Google Earth |
+| **M8** | `benchmark.py`, `volight-bench corpus`. | done in code, checked on 10 samples; to be run on ~1000 flights (± 5 % on the IGC/Volight ratio), corpus from `scripts/fetch_corpus.py` |
 
 Next steps: calibrate the § 4 thresholds and the § 9 scales on a larger corpus, reduce the number of
 segment legs in active air (the main cost), then freeze `FORMAT.md` v1.
@@ -65,7 +65,7 @@ operator has agreed to it.
 
 ## KML export
 
-`igz kml flight.igz -o flight.kml` draws the flight straight from the legs, without reconstructing the
+`volight kml flight.vlt -o flight.kml` draws the flight straight from the legs, without reconstructing the
 fixes, in absolute altitude (`altitudeMode absolute`).
 
 - **Spiral → cylinder.** KML has no cylinder primitive: a spiral is drawn as an oblique cylinder whose
@@ -109,7 +109,7 @@ fixes, in absolute altitude (`altitudeMode absolute`).
 - Unit tests: varints and zigzag; projection and inverse; synthetic spirals and segments with known
   ground truth (parameters recovered, guarantees met); corrupt files rejected (CRC, version).
 - End-to-end tests on `data/samples/`: `encode → decode → eval`, no bound violation, idempotence.
-- Bench: per flight, `.igz` size, ratio vs IGC and vs the lossless baseline, § 9 metrics; rate–distortion
+- Bench: per flight, `.vlt` size, ratio vs IGC and vs the lossless baseline, § 9 metrics; rate–distortion
   curves sweeping the tolerances.
 - Overall success criterion: ratio clearly above the lossless baseline at default tolerances, with no
   bound violation.
