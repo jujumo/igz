@@ -8,7 +8,7 @@ from synth import basic_flight
 
 from flightcompact.benchmark import main, run_benchmark
 from flightcompact.igc import write_igc
-from flightcompact.pack import PackReader
+from flightcompact.lossy.pack import PackReader
 
 
 def _corpus(tmp_path, n):

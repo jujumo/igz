@@ -2,8 +2,8 @@ import datetime as dt
 
 import pytest
 
-from flightcompact.codec import FormatError, Reader, Writer, decode_flight, encode_flight, unzigzag, zigzag
-from flightcompact.model import Flight, Gap, Ground, Leg, Path, Raw
+from flightcompact.lossy.codec import FormatError, Reader, Writer, decode_flight, encode_flight, unzigzag, zigzag
+from flightcompact.lossy.model import Flight, Gap, Ground, Leg, Path, Raw
 
 
 @pytest.mark.parametrize("v", [0, 1, -1, 63, -64, 64, 127, 128, 300, -300, 2**31, -(2**40)])
@@ -44,7 +44,7 @@ def test_round_trip_bit_exact():
 
 
 def test_worked_example_size():
-    """FORMAT § 3.4: 86 bytes without metadata, names add 23."""
+    """FORMAT_IGZ § 3.4: 86 bytes without metadata, names add 23."""
     f = _flight()
     f.meta = {}
     f.alt2 = None

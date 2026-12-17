@@ -1,4 +1,4 @@
-"""``.igz`` binary serialisation (FORMAT § 6)."""
+"""``.igz`` binary serialisation (FORMAT_IGZ § 6)."""
 
 from __future__ import annotations
 

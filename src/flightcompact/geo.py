@@ -1,4 +1,4 @@
-"""Local stereographic projection (FORMAT § 2)."""
+"""Local stereographic projection (FORMAT_IGZ § 2)."""
 
 from __future__ import annotations
 

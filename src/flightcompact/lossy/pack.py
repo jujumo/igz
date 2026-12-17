@@ -1,4 +1,4 @@
-"""``.igzpack`` corpus archive (FORMAT § 7)."""
+"""``.igzpack`` corpus archive (FORMAT_IGZ § 7)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import numpy as np
 import zstandard
 
 from .codec import EPOCH, FormatError, Reader, Writer, decode_flight
-from .geo import to_igc_units
+from ..geo import to_igc_units
 from .model import Timeline
 from .reconstruct import projection
 

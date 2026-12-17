@@ -1,4 +1,4 @@
-"""Encoder: constrained polyline fitting of segments and spirals (FORMAT § 4, § 5, PLAN)."""
+"""Encoder: constrained polyline fitting of segments and spirals (FORMAT_IGZ § 4, § 5, PLAN)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from .igc import Track
+from ..igc import Track
 from .model import Flight, Gap, Ground, Leg, Path, Raw, segment_errors, sliding_centre
 from .preprocess import Params, Prepared, ground_windows, prepare
 from .segment import detect_spirals

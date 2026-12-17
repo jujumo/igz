@@ -1,7 +1,7 @@
 """Benchmarks, as the ``igz-bench`` command: ``sweep`` (size and metrics per flight, sweeping the
 tolerances) and ``corpus`` (storage over a corpus).
 
-Storage benchmark: IGZ against raw IGC and lossless alternatives over a corpus (FORMAT § 6.5).
+Storage benchmark: IGZ against raw IGC and lossless alternatives over a corpus (FORMAT_IGZ § 6.5).
 
 Per flight, the sizes of the IGC file, of its ``B`` records alone, of the file compressed on its own
 (zstd, xz), of the lossless baseline and of the IGZ file. Over the corpus, the packed variants: IGC
@@ -30,13 +30,13 @@ import numpy as np
 import zstandard
 
 from .baseline import baseline_raw, baseline_size
-from .codec import encode_flight
-from .fit import encode_track
+from .lossy.codec import encode_flight
+from .lossy.fit import encode_track
 from .igc import parse_igc, read_igc
-from .metrics import evaluate
-from .model import Raw
-from .pack import write_pack
-from .preprocess import Params
+from .lossy.metrics import evaluate
+from .lossy.model import Raw
+from .lossy.pack import write_pack
+from .lossy.preprocess import Params
 
 LEVEL = 19
 IGC_DICT_SIZE = 112640  # zstd default dictionary size

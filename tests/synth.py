@@ -13,7 +13,7 @@ LAT0, LON0 = 45.0, 6.0
 
 
 def basic_flight(radius=30.0, turns=4.25, climb=2.0, drift=(1.0, 0.5), noise=0.0, seed=0) -> Track:
-    """Glide east 120 s, left spiral, glide north 150 s (FORMAT § 3.4), one fix per second."""
+    """Glide east 120 s, left spiral, glide north 150 s (FORMAT_IGZ § 3.4), one fix per second."""
     rng = np.random.default_rng(seed)
     xs, ys, zs = [], [], []
     x, y, z = 0.0, 0.0, 1500.0

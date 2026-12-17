@@ -1,4 +1,4 @@
-"""Flight model: elements and legs, evaluation of the model, guarantee checking (FORMAT § 3, § 5)."""
+"""Flight model: elements and legs, evaluation of the model, guarantee checking (FORMAT_IGZ § 3, § 5)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ K_NONE, K_SEGMENT, K_SPIRAL, K_RAW, K_GROUND = 0, 1, 2, 3, 4
 
 @dataclass
 class Leg:
-    """A leg (FORMAT § 3.1). ``turns`` is in quarter turns; ``dt = 0`` is a link."""
+    """A leg (FORMAT_IGZ § 3.1). ``turns`` is in quarter turns; ``dt = 0`` is a link."""
 
     dt: int
     dx: int
@@ -147,7 +147,7 @@ class SpiralPiece:
                 np.interp(t, self.knots_t, self.knots_xyz[:, 2]))
 
     def radii(self) -> np.ndarray:
-        """Turn radius of each leg: ``dev_mean`` capped to ``v_max / ω`` (FORMAT § 8)."""
+        """Turn radius of each leg: ``dev_mean`` capped to ``v_max / ω`` (FORMAT_IGZ § 8)."""
         omega = abs(self._sweep()[1]) / max(self.tb - self.ta, 1)
         r = np.array([float(g.dev_mean) for g in self.legs])
         if omega > 0:
@@ -165,7 +165,7 @@ class SpiralPiece:
         return th_in, base + 2 * np.pi * k
 
     def glider(self, t):
-        """Synthesised glider position around the centre (FORMAT § 8)."""
+        """Synthesised glider position around the centre (FORMAT_IGZ § 8)."""
         t = np.asarray(t, dtype=np.float64)
         cx, cy, cz = self.centre(t)
         dur = max(self.tb - self.ta, 1)
@@ -215,14 +215,14 @@ class GapPiece:
     end: tuple[int, int, int]  # state at the end of the gap (a fix of the original track)
 
 
-BANK = np.radians(30.0)  # bank of the realistic turn used for U-turn loops (FORMAT § 8)
+BANK = np.radians(30.0)  # bank of the realistic turn used for U-turn loops (FORMAT_IGZ § 8)
 G = 9.81
 U_TURN = np.radians(120.0)  # change of heading above which a corner may become a racket loop
 
 
 @dataclass
 class Corner:
-    """Curve replacing the node between two consecutive segments (FORMAT § 8), flown at constant
+    """Curve replacing the node between two consecutive segments (FORMAT_IGZ § 8), flown at constant
     speed from ``ta`` to ``tb`` along the polyline ``xy`` (``s``: cumulative length, from 0 to 1)."""
 
     ta: float
@@ -390,7 +390,7 @@ class Timeline:
                         self.pieces.append(SegmentPiece(t, t + g.dt, (x, y, z), b, g))
                         t, (x, y, z) = t + g.dt, b
                     i += 1
-        if not flight.elements:  # single-fix track: the origin node alone (FORMAT § 3)
+        if not flight.elements:  # single-fix track: the origin node alone (FORMAT_IGZ § 3)
             self.pieces.append(GroundPiece(0, 0, (0, 0, flight.z0)))
         self.t_end = t
         self.state_end = (t, x, y, z)
@@ -405,7 +405,7 @@ class Timeline:
         """Model position at ``times`` (relative to t0): x, y, z, kind.
 
         Inside spirals, the synthesised glider position is returned, or the centre if ``centre``.
-        With ``smooth``, corners between segments are rounded (FORMAT § 8); without, the legs are
+        With ``smooth``, corners between segments are rounded (FORMAT_IGZ § 8); without, the legs are
         evaluated as they are.
         Times inside gaps or outside the flight give NaN and kind ``K_NONE``.
         """

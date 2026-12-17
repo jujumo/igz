@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-from .igc import Track
+from ..igc import Track
 from .model import Flight, GroundPiece, RawPiece, SegmentPiece, SpiralPiece, Timeline
 from .reconstruct import projection, to_track
 

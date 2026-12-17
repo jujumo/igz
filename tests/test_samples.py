@@ -6,12 +6,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from flightcompact.codec import decode_flight, encode_flight
-from flightcompact.fit import encode_track
+from flightcompact.lossy.codec import decode_flight, encode_flight
+from flightcompact.lossy.fit import encode_track
 from flightcompact.igc import parse_igc, read_igc
-from flightcompact.model import K_SPIRAL, Timeline, check_guarantees
-from flightcompact.pack import PackReader, append_pack, write_pack
-from flightcompact.reconstruct import to_igc
+from flightcompact.lossy.model import K_SPIRAL, Timeline, check_guarantees
+from flightcompact.lossy.pack import PackReader, append_pack, write_pack
+from flightcompact.lossy.reconstruct import to_igc
 
 SAMPLES = sorted((Path(__file__).parent.parent / "data" / "samples").glob("*/*.igc"))
 pytestmark = pytest.mark.skipif(not SAMPLES, reason="no sample tracks (run scripts/fetch_samples.sh)")
@@ -106,13 +106,13 @@ def _report(d, mask, bound):
 def test_sample_proximity(path):
     """Outside spirals, every reconstructed point lies within the approximation distance
     ``hypot(eps_xt, eps_at)`` of the original track, and every original fix within that distance of
-    the reconstructed track (FORMAT § 5.1, § 5.4)."""
+    the reconstructed track (FORMAT_IGZ § 5.1, § 5.4)."""
     d_rec, spi_rec, d_orig, spi_orig, bound = _proximity(path)
     assert d_rec[~spi_rec].max(initial=0) <= bound, "reconstructed: " + _report(d_rec, ~spi_rec, bound)
     assert d_orig[~spi_orig].max(initial=0) <= bound, "original: " + _report(d_orig, ~spi_orig, bound)
 
 
-@pytest.mark.xfail(reason="spiral positions are synthesised and not bounded per fix (FORMAT § 5.2); "
+@pytest.mark.xfail(reason="spiral positions are synthesised and not bounded per fix (FORMAT_IGZ § 5.2); "
                           "the last leg of a run often absorbs the exit glide (large dev_mean, long exit "
                           "link), so the synthesised circle spirals away from the track", strict=False)
 @pytest.mark.parametrize("path", SAMPLES, ids=[p.stem for p in SAMPLES])

@@ -1,11 +1,11 @@
-"""Reconstruction of an IGC track from the model (FORMAT § 8)."""
+"""Reconstruction of an IGC track from the model (FORMAT_IGZ § 8)."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from .geo import Projection, from_igc_units
-from .igc import Track, write_igc
+from ..geo import Projection, from_igc_units
+from ..igc import Track, write_igc
 from .model import Flight, Timeline
 
 

@@ -11,12 +11,12 @@ from pathlib import Path
 
 from . import __version__
 from .baseline import baseline_size
-from .codec import decode_flight, encode_flight
-from .fit import encode_track
+from .lossy.codec import decode_flight, encode_flight
+from .lossy.fit import encode_track
 from .igc import read_igc
-from .metrics import evaluate
-from .model import Flight, check_guarantees
-from .preprocess import Params, Prepared, prepare
+from .lossy.metrics import evaluate
+from .lossy.model import Flight, check_guarantees
+from .lossy.preprocess import Params, Prepared, prepare
 
 
 def _params(a) -> Params:
@@ -74,7 +74,7 @@ def cmd_encode(a):
 
 
 def cmd_decode(a):
-    from .reconstruct import to_igc
+    from .lossy.reconstruct import to_igc
 
     many = len(a.inputs) > 1
     for name in a.inputs:
@@ -103,8 +103,8 @@ def cmd_eval(a):
 
 
 def cmd_inspect(a):
-    from .codec import leg_size
-    from .model import Gap, Ground, Path as PathEl, Raw, Timeline
+    from .lossy.codec import leg_size
+    from .lossy.model import Gap, Ground, Path as PathEl, Raw, Timeline
 
     data = Path(a.igz).read_bytes()
     f = decode_flight(data)
@@ -141,8 +141,8 @@ def cmd_inspect(a):
 
 
 def cmd_plot(a):
-    from .plot import plot
-    from .segment import detect_spirals
+    from .lossy.plot import plot
+    from .lossy.segment import detect_spirals
 
     if a.igz:
         flight = decode_flight(Path(a.igz).read_bytes())
@@ -156,7 +156,7 @@ def cmd_plot(a):
 
 
 def cmd_kml(a):
-    from .kml import to_kml, to_kmz
+    from .lossy.kml import to_kml, to_kmz
 
     many = len(a.inputs) > 1
     if a.igc and many:
@@ -188,7 +188,7 @@ def _igz_items(inputs: list[str], par: Params) -> list[tuple[str, bytes]]:
 
 
 def cmd_pack(a):
-    from .pack import append_pack, write_pack
+    from .lossy.pack import append_pack, write_pack
 
     items = _igz_items(a.inputs, _params(a))
     if a.append and Path(a.output).exists():
@@ -200,7 +200,7 @@ def cmd_pack(a):
 
 
 def cmd_unpack(a):
-    from .pack import PackReader
+    from .lossy.pack import PackReader
 
     pr = PackReader(a.archive)
     out = Path(a.out_dir)
@@ -215,8 +215,8 @@ def cmd_unpack(a):
 def cmd_ls(a):
     import datetime as dt
 
-    from .codec import EPOCH
-    from .pack import PackReader
+    from .lossy.codec import EPOCH
+    from .lossy.pack import PackReader
 
     pr = PackReader(a.archive)
     print(f"{len(pr)} flights, dictionary {len(pr.dictionary)} bytes")
@@ -227,8 +227,8 @@ def cmd_ls(a):
 
 
 def cmd_near(a):
-    from .pack import PackReader
-    from .query import closest_approach
+    from .lossy.pack import PackReader
+    from .lossy.query import closest_approach
 
     lat_u, lon_u, r_deg = a.lat * 60000, a.lon * 60000, a.radius / 111000 * 60000
     rows = []

@@ -1,4 +1,4 @@
-"""Spiral detection (FORMAT § 4, step 2)."""
+"""Spiral detection (FORMAT_IGZ § 4, step 2)."""
 
 from __future__ import annotations
 

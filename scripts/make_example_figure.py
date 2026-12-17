@@ -1,4 +1,4 @@
-"""Draws docs/example_flight.svg: the worked example of FORMAT.md § 3.4 (schematic, not to scale)."""
+"""Draws docs/example_flight.svg: the worked example of FORMAT_IGZ § 3.4 (schematic, not to scale)."""
 import math
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""Lossless baseline: B fixes at IGC resolution, second-order deltas, varints, zstd (FORMAT § 6.5).
+"""Lossless baseline: B fixes at IGC resolution, second-order deltas, varints, zstd (FORMAT_IGZ § 6.5).
 
 The baseline keeps time, latitude and longitude (1/1000 minute, ``LAD``/``LOD`` extras dropped),
 validity, pressure and GNSS altitudes of every fix. It is the size a lossy format must beat.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import zstandard
 
-from .codec import Writer
+from .lossy.codec import Writer
 from .igc import Track
 
 

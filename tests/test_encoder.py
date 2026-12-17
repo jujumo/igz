@@ -1,15 +1,15 @@
 import numpy as np
 import pytest
 
-from flightcompact.codec import decode_flight, encode_flight
-from flightcompact.fit import encode_track
+from flightcompact.lossy.codec import decode_flight, encode_flight
+from flightcompact.lossy.fit import encode_track
 from flightcompact.igc import parse_igc
-from flightcompact.kml import to_kml
-from flightcompact.metrics import evaluate
-from flightcompact.model import check_guarantees
-from flightcompact.preprocess import Params
-from flightcompact.query import closest_approach
-from flightcompact.reconstruct import to_igc, to_track
+from flightcompact.lossy.kml import to_kml
+from flightcompact.lossy.metrics import evaluate
+from flightcompact.lossy.model import check_guarantees
+from flightcompact.lossy.preprocess import Params
+from flightcompact.lossy.query import closest_approach
+from flightcompact.lossy.reconstruct import to_igc, to_track
 
 from synth import LAT0, LON0, basic_flight
 
@@ -117,8 +117,8 @@ def test_kml_and_query(encoded):
 @pytest.mark.parametrize("deg", [180.0, 150.0, 125.0])
 def test_racket_loop(deg):
     """The racket loop leaves the first segment and joins the second tangentially, with its tip on the
-    node and a smooth heading (FORMAT § 8)."""
-    from flightcompact.model import _racket
+    node and a smooth heading (FORMAT_IGZ § 8)."""
+    from flightcompact.lossy.model import _racket
 
     a = np.radians(deg)
     e1, e2 = np.array([1.0, 0.0]), np.array([np.cos(a), np.sin(a)])

@@ -1,4 +1,4 @@
-"""Similarity metrics between the original track and the model (FORMAT § 9)."""
+"""Similarity metrics between the original track and the model (FORMAT_IGZ § 9)."""
 
 from __future__ import annotations
 

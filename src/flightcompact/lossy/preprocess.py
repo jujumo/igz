@@ -1,4 +1,4 @@
-"""Cleaning and derived quantities (FORMAT § 4, step 1)."""
+"""Cleaning and derived quantities (FORMAT_IGZ § 4, step 1)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .geo import Projection, from_igc_units, to_igc_units
-from .igc import Track
+from ..geo import Projection, from_igc_units, to_igc_units
+from ..igc import Track
 
 
 @dataclass
