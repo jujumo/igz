@@ -1,0 +1,15 @@
+[package]
+name = "igz-core"
+description = "IGZ: compact, lossy format for paragliding flights (library)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+crc32fast = "1"
+sha2 = "0.11"
+zstd = { version = "0.14", features = ["zdict_builder"] }
+
+[dev-dependencies]
+crc32fast = "1"

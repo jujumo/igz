@@ -1,0 +1,2 @@
+# Golden vectors are compared byte for byte: no line-ending conversion.
+testdata/* -text

@@ -1,7 +1,15 @@
 # flightcompact
 
 **IGZ** ("IGC zip", extension `.igz`): a compact, lossy representation of paragliding flights recorded
-as IGC, and a Python toolbox to convert IGC → IGZ and IGZ → IGC.
+as IGC, with two implementations of the same format in this repository:
+
+- **`igz`, a native command-line tool written in Rust** (`crates/`): one self-contained program for
+  Linux, macOS and Windows, made to convert large corpora (about 4 ms per flight and per core). This is
+  the one to install and to run at scale.
+- **`flightcompact`, a Python toolbox** (`python/`): the reference implementation, where the format is
+  designed and evaluated (similarity metrics, plots, KML export, benchmarks). Its command is `igz-py`.
+
+Both write the same bytes: see [Two implementations](#two-implementations).
 
 > **Status**: format v0 and toolbox implemented and tested on 38 sample tracks; thresholds and
 > metric scales are not calibrated yet. See [PLAN.md](PLAN.md).
@@ -30,7 +38,7 @@ The format, its guarantees and the similarity metrics used to evaluate the loss 
 
 ![Original, compact and reconstructed tracks in Google Earth](docs/google_earth.jpg)
 
-*A flight in Google Earth (`igz kml flight.igz --igc flight.igc --reconstructed --kmz`): the original
+*A flight in Google Earth (`igz-py kml flight.igz --igc flight.igc --reconstructed --kmz`): the original
 IGC track in red; the IGZ model as tubes for the segments (radius: mean lateral deviation) and
 cylinders for the thermals (radius: mean turn radius; axis: drift of the spiral centre), coloured by
 vertical speed; and the track reconstructed from the model in blue, with corners rounded and U-turns
@@ -38,13 +46,28 @@ drawn as racket loops.*
 
 ## Install
 
-Requires Python ≥ 3.11. The package is pure Python (numpy, zstandard), so the same steps work on
-Linux, macOS and Windows; only the environment activation command differs.
-
 ```sh
 git clone https://github.com/jujumo/igz.git
 cd igz
 ```
+
+### The `igz` tool (Rust)
+
+Needs the Rust toolchain (<https://rustup.rs>, Rust ≥ 1.77) and a C compiler (for zstd). The same
+commands work on Linux, macOS and Windows:
+
+```sh
+cargo install --path crates/igz-cli      # builds and installs `igz` in ~/.cargo/bin
+cargo test                               # unit tests and golden vectors
+```
+
+Tagged releases build ready-made binaries for Linux, macOS and Windows
+(`.github/workflows/release.yml`).
+
+### The Python toolbox
+
+Requires Python ≥ 3.11. The package is pure Python (numpy, zstandard), so the same steps work on
+Linux, macOS and Windows; only the environment activation command differs.
 
 **Option 1: venv** (standard library)
 
@@ -65,9 +88,9 @@ Then, in the activated environment:
 
 ```sh
 python -m pip install --upgrade pip
-python -m pip install -e ".[plot]"   # drop [plot] to skip matplotlib
+python -m pip install -e "python/[plot]"   # drop [plot] to skip matplotlib
 python -m pip install pytest
-python -m pytest
+python -m pytest python
 ```
 
 Sample tracks for development (38 public IGC files, stored in `data/samples/`, not in git). The
@@ -79,27 +102,44 @@ bash scripts/fetch_samples.sh
 
 ## Usage
 
+### `igz` (Rust)
+
 ```sh
+igz convert corpus/ -d out/                                # every .igc under corpus/ -> out/**/*.igz, all cores
+igz convert corpus/ -o corpus.igzpack                      # same, into one archive
+igz convert corpus/ -d out/ --check -j 8                   # guarantees checked, 8 threads
 igz encode flight.igc -o flight.igz                        # IGC -> IGZ, default tolerances
-igz encode *.igc -d out/ --eps-xt 50 --eps-at 100 --eps-v 20  # coarser, smaller
+igz encode a.igc b.igc -d out/ --eps-xt 50 --eps-at 100 --eps-v 20  # coarser, smaller
 igz encode flight.igc --no-pilot --check                   # anonymised, guarantees asserted
 igz decode flight.igz -o flight.igc                        # IGZ -> plausible IGC track
-igz eval flight.igc flight.igz                             # similarity metrics, guarantee check
 igz inspect flight.igz --legs                              # header, statistics, legs
-igz plot flight.igc flight.igz -o flight.png               # original vs model (matplotlib)
-igz kml flight.igz --kmz                                   # Google Earth: cylinders, speed colours
-igz kml flight.igz --igc flight.igc --reconstructed --no-segments --kmz  # original (red), cylinders, rebuilt (blue)
 igz pack out/*.igz -o corpus.igzpack                       # archive with shared zstd dictionary
 igz pack new/*.igz -o corpus.igzpack --append
 igz ls corpus.igzpack                                      # list flights
 igz unpack corpus.igzpack -d out/ --name some-flight       # random access
 igz near corpus.igzpack --lat 45.80 --lon 6.21 --radius 500   # flights passing near a point
-igz-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
-igz-bench corpus data/corpus -o data/benchmark/run1                     # storage vs IGC and lossless packs
 ```
+
+`igz convert` keeps the sub-directories of its input, skips the flights whose `.igz` file already
+exists (so an interrupted run can be started again; `--force` converts everything), reports the
+flights that cannot be converted and goes on, and ends with a non-zero status if any failed.
 
 `igz near` answers `yes`, `no` or `maybe` from the legs and the guaranteed tolerances, without
 reconstructing the fixes; archives are first filtered by the bounding box stored in their index.
+
+### `igz-py` (Python)
+
+`igz-py` has the same `encode`, `decode`, `inspect`, `pack`, `unpack`, `ls` and `near` commands (no
+`convert`), plus the evaluation tools:
+
+```sh
+igz-py eval flight.igc flight.igz                             # similarity metrics, guarantee check
+igz-py plot flight.igc flight.igz -o flight.png               # original vs model (matplotlib)
+igz-py kml flight.igz --kmz                                   # Google Earth: cylinders, speed colours
+igz-py kml flight.igz --igc flight.igc --reconstructed --no-segments --kmz  # original (red), cylinders, rebuilt (blue)
+igz-bench sweep data/samples/*/*.igc --sweep 0.5,1,2,4 --csv bench.csv  # rate–distortion
+igz-bench corpus data/corpus -o data/benchmark/run1                     # storage vs IGC and lossless packs
+```
 
 From Python:
 
@@ -163,6 +203,26 @@ are how many times smaller than the reference the variant is.
 
 IGZ is 2.4 times smaller than the lossless baseline; the ratio to IGC grows with flight duration
 (× 79 under 1 h, × 92 over 3 h).
+
+## Two implementations
+
+The format is defined by [FORMAT.md](FORMAT.md). The Python package is its reference implementation;
+the Rust crates follow it function by function and are expected to write **the same bytes**.
+
+- `testdata/` holds golden vectors: small synthetic IGC files and the `.igz` bytes written by Python
+  (`scripts/make_golden.py`). `cargo test` and `pytest` both check them.
+- `scripts/compare_impl.py <dirs>` encodes every IGC file of a directory with both and lists the
+  differences; the Rust output of a differing file is checked against the guarantees of FORMAT § 5.
+- Measured: identical bytes on the 41 sample tracks, on 443 personal tracks and on 795 of 796 flights
+  drawn from the FFVL database. The remaining one differs by 1 m on one node: a value half-way between
+  two integers, rounded the other way because the two languages do not add floating-point numbers in the
+  same order. Both files respect the tolerances.
+- Archives and reconstructed IGC tracks were identical on the 41 samples.
+- Speed, 4000 FFVL flights (1.4 GB of IGC), 16 cores: 2.9 s with Rust, guarantees checked (4 ms per
+  flight and per core), against about 0.25 s per flight for Python.
+
+A change of the format goes to FORMAT.md first, then to Python, then to Rust, then
+`scripts/make_golden.py` is run again.
 
 ## Documentation
 

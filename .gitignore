@@ -15,3 +15,9 @@ data/
 *.igz
 *.igzpack
 .pytest_cache/
+
+# Rust build output
+target/
+
+# Golden vectors shared by the Rust and Python tests
+!testdata/*.igz

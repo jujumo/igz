@@ -5,14 +5,21 @@ the specification in [FORMAT.md](FORMAT.md).
 
 ## Technical choices
 
-- `src/` layout, Python ≥ 3.11; local conda environment `.conda/` (or venv, or `uv`), see README.
+- Two implementations of the format: Python (`python/`, reference, where the format is designed and
+  evaluated) and Rust (`crates/`, the distributed tool, made for large corpora). They share FORMAT.md and
+  the golden vectors of `testdata/`, and write the same bytes.
+- Rust: workspace of two crates, `igz-core` (library, modules named as the Python ones below, without
+  metrics, kml, plot, baseline and benchmark) and `igz-cli` (the `igz` binary: `encode`, `decode`,
+  `convert`, `inspect`, `pack`, `unpack`, `ls`, `near`). Dependencies: `zstd`, `crc32fast`, `sha2`; `clap`,
+  `rayon`, `walkdir`, `anyhow` for the binary.
+- Python: `python/src/` layout, Python ≥ 3.11; local conda environment `.conda/` (or venv, or `uv`), see README.
 - Dependencies: `numpy`, `zstandard`; `pytest`; `matplotlib` optional (plots).
 - In-house IGC parser and writer: small, and we need control over `I` extensions and over writing.
 
 ## Modules
 
 ```
-src/flightcompact/
+python/src/flightcompact/
   igc.py          IGC reading/writing (H, I, B) -> Track (numpy arrays)
   geo.py          local stereographic projection and its inverse
   preprocess.py   cleaning, gaps, take-off/landing, speed, heading, turn rate, vario
@@ -28,8 +35,9 @@ src/flightcompact/
   query.py        distance from a flight to a point, on the legs
   kml.py          IGZ -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
   plot.py         PNG of original vs model (matplotlib)
-  cli.py          igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near
-tests/
+  cli.py          igz-py encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near
+python/tests/
+testdata/         golden vectors shared with the Rust tests
 data/samples/     sample tracks (not in git)
 ```
 

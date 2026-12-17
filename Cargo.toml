@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/igz-core", "crates/igz-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+repository = "https://github.com/jujumo/igz"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
