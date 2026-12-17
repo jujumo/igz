@@ -1,7 +1,9 @@
 # Development plan — `flightcompact` toolbox
 
 Python toolbox converting IGC → IGZ (`.igz`, `.igzpack`) and reconstructing IGZ → IGC, following
-the specification in [FORMAT.md](FORMAT.md).
+the specification in [docs/FORMAT_IGZ.md](docs/FORMAT_IGZ.md); and a lossless IGCZ codec (`.igcz`)
+following the upstream format described in [docs/FORMAT_IGCZ.md](docs/FORMAT_IGCZ.md). Section
+numbers below (FORMAT § n) refer to FORMAT_IGZ.
 
 ## Technical choices
 
@@ -15,20 +17,27 @@ the specification in [FORMAT.md](FORMAT.md).
 src/flightcompact/
   igc.py          IGC reading/writing (H, I, B) -> Track (numpy arrays)
   geo.py          local stereographic projection and its inverse
-  preprocess.py   cleaning, gaps, take-off/landing, speed, heading, turn rate, vario
-  segment.py      spiral detection (FORMAT § 4)
-  fit.py          encoder: constrained 4D polyline (fixes or sliding centre), links, RAW, figures
-  model.py        Flight / Leg dataclasses, Timeline evaluation, sliding centre, guarantee checking
-  codec.py        .igz binary serialisation (varints, CRC)
-  pack.py         .igzpack archive (zstd dictionary, index)
   baseline.py     lossless baseline (deltas + zstd)
-  benchmark.py    igz-bench sweep | corpus: rate-distortion sweep; storage over a corpus vs IGC and lossless packs
-  reconstruct.py  IGZ -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
-  metrics.py      similarity metrics, score S (FORMAT § 9)
-  query.py        distance from a flight to a point, on the legs
-  kml.py          IGZ -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
-  plot.py         PNG of original vs model (matplotlib)
-  cli.py          igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near
+  benchmark.py    igz-bench sweep | corpus: rate-distortion sweep; storage over a corpus vs IGC, lossless packs and IGCZ
+  cli.py          igz encode [--lossless] | decode | eval | inspect | plot | kml | pack | unpack | ls | near
+  lossy/          IGZ, the lossy model (docs/FORMAT_IGZ.md)
+    preprocess.py   cleaning, gaps, take-off/landing, speed, heading, turn rate, vario
+    segment.py      spiral detection (FORMAT § 4)
+    fit.py          encoder: constrained 4D polyline (fixes or sliding centre), links, RAW, figures
+    model.py        Flight / Leg dataclasses, Timeline evaluation, sliding centre, guarantee checking
+    codec.py        .igz binary serialisation (varints, CRC)
+    pack.py         .igzpack archive (zstd dictionary, index)
+    reconstruct.py  IGZ -> regular-rate Track / IGC, synthesised spirals (FORMAT § 8)
+    metrics.py      similarity metrics, score S (FORMAT § 9)
+    query.py        distance from a flight to a point, on the legs
+    kml.py          IGZ -> KML export: segments as tubes, spirals as cylinders, colour-coded speeds
+    plot.py         PNG of original vs model (matplotlib)
+  lossless/       IGCZ, byte-exact (docs/FORMAT_IGCZ.md; port of github.com/baptistemarchand/igcz, format v6)
+    varint.py       zigzag varints and the reader of the byte part
+    rangecoder.py   adaptive binary range coder, number model, columns
+    bline.py        regular B-lines <-> fixes
+    codec.py        encode / decode of a whole file
+    primer.txt      upstream preset dictionary for deflate (part of the format, never edited)
 tests/
 data/samples/     sample tracks (not in git)
 ```

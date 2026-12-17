@@ -1,7 +1,17 @@
 # flightcompact
 
-**IGZ** ("IGC zip", extension `.igz`): a compact, lossy representation of paragliding flights recorded
-as IGC, and a Python toolbox to convert IGC → IGZ and IGZ → IGC.
+A Python toolbox for two compact formats of paragliding flights recorded as IGC:
+
+- **IGZ** ("IGC zip", extension `.igz`): a **lossy** flight model with bounded error, a few kilobytes per
+  flight, designed here for machine learning. `flightcompact.lossy`, spec in
+  [docs/FORMAT_IGZ.md](docs/FORMAT_IGZ.md).
+- **IGCZ** (extension `.igcz`): a **lossless** encoding, about 20 times smaller than IGC, that gives back
+  the exact bytes of the file. The format is [Baptiste Marchand's IGCZ](https://github.com/baptistemarchand/igcz),
+  which is its source of truth; `flightcompact.lossless` is a pure-Python port of it, and
+  [docs/FORMAT_IGCZ.md](docs/FORMAT_IGCZ.md) a specification detailed enough to re-implement it in
+  another language.
+
+[FORMAT.md](FORMAT.md) compares the two.
 
 > **Status**: format v0 and toolbox implemented and tested on 38 sample tracks; thresholds and
 > metric scales are not calibrated yet. See [PLAN.md](PLAN.md).
@@ -26,7 +36,10 @@ format designed for machine-learning methods rather than for flight validation.
   the legs, without reconstructing the fixes and without per-fix trigonometry.
 
 The format, its guarantees and the similarity metrics used to evaluate the loss are specified in
-[FORMAT.md](FORMAT.md).
+[docs/FORMAT_IGZ.md](docs/FORMAT_IGZ.md).
+
+When every byte matters (archiving, proof of flight: the `G` signature must survive), use the lossless
+IGCZ format instead: see [Lossless: IGCZ](#lossless-igcz).
 
 ![Original, compact and reconstructed tracks in Google Earth](docs/google_earth.jpg)
 
@@ -38,7 +51,8 @@ drawn as racket loops.*
 
 ## Install
 
-Requires Python ≥ 3.11. The package is pure Python (numpy, zstandard), so the same steps work on
+Requires Python ≥ 3.11. The package is pure Python (numpy, zstandard; the lossless codec needs the
+standard library only), so the same steps work on
 Linux, macOS and Windows; only the environment activation command differs.
 
 ```sh
@@ -84,6 +98,8 @@ igz encode flight.igc -o flight.igz                        # IGC -> IGZ, default
 igz encode *.igc -d out/ --eps-xt 50 --eps-at 100 --eps-v 20  # coarser, smaller
 igz encode flight.igc --no-pilot --check                   # anonymised, guarantees asserted
 igz decode flight.igz -o flight.igc                        # IGZ -> plausible IGC track
+igz encode flight.igc --lossless --check                   # IGC -> flight.igcz (IGCZ), byte-exact
+igz decode flight.igcz -o flight.igc                       # IGCZ -> the original IGC file
 igz eval flight.igc flight.igz                             # similarity metrics, guarantee check
 igz inspect flight.igz --legs                              # header, statistics, legs
 igz plot flight.igc flight.igz -o flight.png               # original vs model (matplotlib)
@@ -105,10 +121,8 @@ From Python:
 
 ```python
 from flightcompact.igc import read_igc
-from flightcompact.fit import encode_track
-from flightcompact.codec import encode_flight, decode_flight
-from flightcompact.reconstruct import to_igc
-from flightcompact.query import closest_approach
+from flightcompact.lossy import encode_track, encode_flight, decode_flight, to_igc
+from flightcompact.lossy.query import closest_approach
 
 flight, prep = encode_track(read_igc("flight.igc"))
 data = encode_flight(flight)                      # bytes of the .igz file
@@ -117,7 +131,31 @@ print(closest_approach(flight, 45.80, 6.21).within(500))
 ```
 
 At default tolerances a flight costs about 1.9 kB per hour, 87 times less than IGC and 2.4 times less
-than the lossless baseline (see [Benchmark](#benchmark) and FORMAT § 6.5).
+than the lossless baseline (see [Benchmark](#benchmark) and FORMAT_IGZ § 6.5).
+
+## Lossless: IGCZ
+
+```python
+from flightcompact.lossless import encode, decode
+
+packed = encode(igc_bytes)            # bytes of the .igcz file
+assert decode(packed) == igc_bytes    # the exact original file
+```
+
+- **Source of truth**: the format is defined by <https://github.com/baptistemarchand/igcz> (0BSD
+  licence, by Baptiste Marchand): its Python reference implementation, its Zig library and its preset
+  dictionary. This repository follows format version 6 as of upstream release v0.3.2 and does not
+  change it. `src/flightcompact/lossless/primer.txt` is the upstream dictionary, byte for byte.
+- **Compatible files**: `.igcz` files written here are read by the upstream tools (CLI, PyPI `igcz`,
+  npm `@baptistemrchnd/igcz`, web converter) and the other way round. On 482 tracks the output is
+  byte-identical to the upstream Python reference.
+- **How it works**: B-records become columns of numbers, each value is predicted from the previous
+  ones and an adaptive range coder stores the errors; every other line is deflated with a preset
+  dictionary of common header text. Details in [docs/FORMAT_IGCZ.md](docs/FORMAT_IGCZ.md).
+- **Limits**: a flight across midnight UTC is refused by the format. The pure-Python codec handles
+  3 to 4 MB of IGC per second; for speed use the upstream Zig build (about 100 MB/s).
+- `encode --lossless` and `decode` are the only commands for IGCZ; `eval`, `inspect`, `plot`, `kml`,
+  `pack` and `near` work on the lossy model.
 
 ## Benchmark
 
@@ -166,5 +204,9 @@ IGZ is 2.4 times smaller than the lossless baseline; the ratio to IGC grows with
 
 ## Documentation
 
-- [FORMAT.md](FORMAT.md) — flight model, guarantees, binary format, reconstruction, metrics.
+- [FORMAT.md](FORMAT.md) — the two formats side by side, and where each is defined.
+- [docs/FORMAT_IGZ.md](docs/FORMAT_IGZ.md) — lossy IGZ: flight model, guarantees, binary format,
+  reconstruction, metrics.
+- [docs/FORMAT_IGCZ.md](docs/FORMAT_IGCZ.md) — lossless IGCZ: byte layout, range coder, test vectors
+  (describes the upstream format).
 - [PLAN.md](PLAN.md) — modules and development milestones.

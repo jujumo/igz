@@ -30,8 +30,9 @@ def test_benchmark_outputs(tmp_path):
     rows = list(csv.DictReader(open(out / "flights.csv")))
     assert len(rows) == 9 and "_igz" not in rows[0]
     v = {x["key"]: x for x in s["variants"]}
-    for key in ("igc", "igc_b", "igc_zstd", "igc_xz", "baseline", "igz"):
+    for key in ("igc", "igc_b", "igc_zstd", "igc_xz", "baseline", "igcz", "igz"):
         assert v[key]["bytes"] == sum(int(r[key]) for r in rows)
+    assert v["igcz"]["lossless"] and s["igcz_refused"] == 0
     assert v["igz"]["bytes"] < v["baseline"]["bytes"] < v["igc_tar_xz"]["bytes"] < v["igc"]["bytes"]
     assert v["igc_b"]["bytes"] <= v["igc"]["bytes"]
     assert v["igzpack"]["bytes"] == (out / "corpus.igzpack").stat().st_size

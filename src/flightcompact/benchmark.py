@@ -4,7 +4,7 @@ tolerances) and ``corpus`` (storage over a corpus).
 Storage benchmark: IGZ against raw IGC and lossless alternatives over a corpus (FORMAT_IGZ § 6.5).
 
 Per flight, the sizes of the IGC file, of its ``B`` records alone, of the file compressed on its own
-(zstd, xz), of the lossless baseline and of the IGZ file. Over the corpus, the packed variants: IGC
+(zstd, xz), of the lossless baseline, of the lossless IGCZ file and of the IGZ file. Over the corpus, the packed variants: IGC
 files compressed with a shared zstd dictionary (random access, the lossless counterpart of
 ``.igzpack``), solid ``tar`` archives (zstd long-range, xz), the baseline as a solid stream, and the
 ``.igzpack`` archive, and that archive compressed again with xz. Every variant is compared with two
@@ -33,6 +33,7 @@ from .baseline import baseline_raw, baseline_size
 from .lossy.codec import encode_flight
 from .lossy.fit import encode_track
 from .igc import parse_igc, read_igc
+from .lossless import MidnightRollover, encode as igcz_encode
 from .lossy.metrics import evaluate
 from .lossy.model import Raw
 from .lossy.pack import write_pack
@@ -43,7 +44,7 @@ IGC_DICT_SIZE = 112640  # zstd default dictionary size
 DICT_TRAIN_MAX = 200  # flights used to train the IGC dictionary
 PERIOD_BINS = ((1, 1, "1 s"), (2, 4, "2-4 s"), (5, 10**9, ">= 5 s"))
 DURATION_BINS = ((0, 1, "< 1 h"), (1, 3, "1-3 h"), (3, 10**9, ">= 3 h"))
-SIZE_COLS = ("igc", "igc_b", "igc_zstd", "igc_xz", "baseline", "igz")
+SIZE_COLS = ("igc", "igc_b", "igc_zstd", "igc_xz", "baseline", "igcz", "igz")
 
 
 # --------------------------------------------------------------------------- per flight
@@ -61,6 +62,10 @@ def measure_flight(job: tuple[str, tuple[int, int, int]]) -> dict:
         flight, prep = encode_track(tr, par)
         igz = encode_flight(flight)
         base = baseline_raw(tr)
+        try:
+            igcz = len(igcz_encode(data))
+        except MidnightRollover:  # refused by the IGCZ format: 0, and the corpus row is then left out
+            igcz = 0
         m = evaluate(flight, prep, par)
         raw_fixes = sum(len(e.t) for e in flight.elements if isinstance(e, Raw))
         hours = max(float(prep.t[-1]), 1.0) / 3600
@@ -71,6 +76,7 @@ def measure_flight(job: tuple[str, tuple[int, int, int]]) -> dict:
             igc_zstd=len(zstandard.ZstdCompressor(level=LEVEL).compress(data)),
             igc_xz=len(lzma.compress(data, preset=9)),
             baseline=len(zstandard.ZstdCompressor(level=LEVEL).compress(base)),
+            igcz=igcz,
             igz=len(igz), bytes_per_hour=round(len(igz) / hours, 1),
             raw_share=round(raw_fixes / max(len(prep.t), 1), 4),
             S=round(m["S"], 4), vert_rms=round(m.get("vert_rms", 0.0), 2),
@@ -232,6 +238,9 @@ def run_benchmark(inputs: list[str | Path], out_dir: str | Path, params: Params 
     pack_path = out / "corpus.igzpack"
     write_pack(pack_path, list(zip(names, igz_blobs)))
 
+    # IGCZ refuses flights across midnight: its total is only comparable when it took every flight.
+    igcz_refused = sum(1 for r in rows if r["igcz"] == 0)
+
     # (key, label, lossless, random access, bytes)
     variants = [
         ("igc", "IGC files", True, True, tot["igc"]),
@@ -244,6 +253,7 @@ def run_benchmark(inputs: list[str | Path], out_dir: str | Path, params: Params 
         ("baseline", "fixes only, deltas + zstd per flight (baseline)", True, True, tot["baseline"]),
         ("baseline_solid", "fixes only, deltas, solid zstd --long", True, False,
          len(_zstd_long().compress(b"".join(base_raw)))),
+        ("igcz", "IGCZ files", True, True, tot["igcz"] if not igcz_refused else None),
         ("igz", "IGZ files", False, True, tot["igz"]),
         ("igzpack", ".igzpack (shared dictionary)", False, True, pack_path.stat().st_size),
         ("igzpack_xz", ".igzpack + xz -9e", False, False,
@@ -261,7 +271,7 @@ def run_benchmark(inputs: list[str | Path], out_dir: str | Path, params: Params 
                        ("baseline", "igz"), ("igc", "baseline"))}
 
     summary = dict(
-        flights=len(rows), failed=failed, hours=round(sum(r["hours"] for r in rows), 1),
+        flights=len(rows), failed=failed, igcz_refused=igcz_refused, hours=round(sum(r["hours"] for r in rows), 1),
         tolerances=dict(eps_xt=par.eps_xt, eps_at=par.eps_at, eps_v=par.eps_v),
         violations=int(sum(r["violations"] for r in rows)),
         median_bytes_per_hour=float(np.median([r["bytes_per_hour"] for r in rows])),
@@ -290,7 +300,9 @@ def format_summary(s: dict) -> str:
         f"{s['flights']} flights, {s['hours']} h, {len(s['failed'])} unreadable files; tolerances "
         f"{t['eps_xt']} / {t['eps_at']} / {t['eps_v']} m; {s['violations']} guarantee violations; "
         f"median {s['median_bytes_per_hour']:.0f} bytes per flight hour, median S {s['median_S']:.3f}, "
-        f"{100 * s['raw_share']:.1f} % of fixes in RAW.", "",
+        f"{100 * s['raw_share']:.1f} % of fixes in RAW."
+        + (f" IGCZ refused {s['igcz_refused']} flights (midnight rollover): its row is left out."
+           if s.get("igcz_refused") else ""), "",
         "| Variant | Lossless | Random access | Size | refA / variant | refB / variant |",
         "|---|---|---|---|---|---|"]
     tag = {s["refs"]["a"]: " (refA)", s["refs"]["b"]: " (refB)"}

@@ -1,4 +1,8 @@
-"""Command-line interface: ``igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near``."""
+"""Command-line interface: ``igz encode | decode | eval | inspect | plot | kml | pack | unpack | ls | near``.
+
+``encode --lossless`` writes IGCZ (``flightcompact.lossless``) and ``decode`` reads both formats; every other
+command works on the lossy IGZ model (``flightcompact.lossy``).
+"""
 
 from __future__ import annotations
 
@@ -14,6 +18,7 @@ from .baseline import baseline_size
 from .lossy.codec import decode_flight, encode_flight
 from .lossy.fit import encode_track
 from .igc import read_igc
+from .lossless import MAGIC as IGCZ_MAGIC, IgczError, decode as igcz_decode, encode as igcz_encode
 from .lossy.metrics import evaluate
 from .lossy.model import Flight, check_guarantees
 from .lossy.preprocess import Params, Prepared, prepare
@@ -53,7 +58,45 @@ def prep_for(flight: Flight, igc_path: str) -> Prepared:
 # --------------------------------------------------------------------------- commands
 
 
+def _read_igz(path: str | Path) -> bytes:
+    """Bytes of a lossy ``.igz`` file; a clear error for a lossless IGCZ file given to a lossy-only command."""
+    data = Path(path).read_bytes()
+    if data.startswith(IGCZ_MAGIC):
+        raise SystemExit(f"error: {path} is a lossless IGCZ file: this command needs a lossy IGZ file "
+                         f"(decode it with `igz decode`, then `igz encode`)")
+    return data
+
+
+def _encode_lossless(a):
+    d = Params()
+    if (a.eps_xt, a.eps_at, a.eps_v) != (d.eps_xt, d.eps_at, d.eps_v) or a.no_pilot or a.keep_ground:
+        raise SystemExit("error: --lossless keeps the file byte for byte: "
+                         "--eps-xt, --eps-at, --eps-v, --no-pilot and --keep-ground do not apply")
+    many = len(a.inputs) > 1
+    failed = 0
+    for name in a.inputs:
+        inp = Path(name)
+        t = time.time()
+        raw = inp.read_bytes()
+        try:
+            data = igcz_encode(raw)
+        except IgczError as exc:  # midnight rollover: refused by the format
+            print(f"error: {inp}: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        if a.check and igcz_decode(data) != raw:
+            raise SystemExit(f"error: {inp}: the encoded file does not decode back to the input")
+        out = _out(inp, a.output, a.out_dir, ".igcz", many)
+        out.write_bytes(data)
+        msg = f"{inp.name}: {len(raw)} -> {len(data)} bytes (x{len(raw) / max(len(data), 1):.0f}), lossless"
+        print(f"{msg}{', round trip checked' if a.check else ''}, {time.time() - t:.1f} s -> {out}")
+    if failed:
+        raise SystemExit(1)
+
+
 def cmd_encode(a):
+    if a.lossless:
+        return _encode_lossless(a)
     par = _params(a)
     many = len(a.inputs) > 1
     for name in a.inputs:
@@ -79,14 +122,24 @@ def cmd_decode(a):
     many = len(a.inputs) > 1
     for name in a.inputs:
         inp = Path(name)
-        flight = decode_flight(inp.read_bytes())
+        data = inp.read_bytes()
         out = _out(inp, a.output, a.out_dir, ".igc", many)
+        if data.startswith(IGCZ_MAGIC):  # lossless: the exact bytes of the original file
+            if a.period is not None:
+                print(f"warning: {inp.name} is lossless, --period is ignored", file=sys.stderr)
+            try:
+                out.write_bytes(igcz_decode(data))
+            except IgczError as exc:
+                raise SystemExit(f"error: {inp}: {exc}")
+            print(f"{inp.name} -> {out} (lossless)")
+            continue
+        flight = decode_flight(data)
         out.write_text(to_igc(flight, a.period), encoding="utf-8", newline="")
         print(f"{inp.name} -> {out}")
 
 
 def cmd_eval(a):
-    flight = decode_flight(Path(a.igz).read_bytes())
+    flight = decode_flight(_read_igz(a.igz))
     prep = prep_for(flight, a.igc)
     m = evaluate(flight, prep)
     m["igz_bytes"] = Path(a.igz).stat().st_size
@@ -106,7 +159,7 @@ def cmd_inspect(a):
     from .lossy.codec import leg_size
     from .lossy.model import Gap, Ground, Path as PathEl, Raw, Timeline
 
-    data = Path(a.igz).read_bytes()
+    data = _read_igz(a.igz)
     f = decode_flight(data)
     tl = Timeline(f)
     lat, lon = f.lat0 / 60000, f.lon0 / 60000
@@ -145,7 +198,7 @@ def cmd_plot(a):
     from .lossy.segment import detect_spirals
 
     if a.igz:
-        flight = decode_flight(Path(a.igz).read_bytes())
+        flight = decode_flight(_read_igz(a.igz))
         prep = prep_for(flight, a.igc) if a.igc else None
     else:
         flight, prep = encode_track(read_igc(a.igc), _params(a))
@@ -163,7 +216,7 @@ def cmd_kml(a):
         raise SystemExit("--igc takes a single input")
     for name in a.inputs:
         inp = Path(name)
-        flight = decode_flight(inp.read_bytes())
+        flight = decode_flight(_read_igz(inp))
         kw = dict(vz_range=tuple(a.vz_range), v_range=tuple(a.v_range), name=inp.stem,
                   original=read_igc(a.igc) if a.igc else None, reconstructed=a.reconstructed,
                   segments=not a.no_segments)
@@ -183,7 +236,7 @@ def _igz_items(inputs: list[str], par: Params) -> list[tuple[str, bytes]]:
             flight, _ = encode_track(read_igc(p), par)
             items.append((p.stem, encode_flight(flight)))
         else:
-            items.append((p.stem, p.read_bytes()))
+            items.append((p.stem, _read_igz(p)))
     return items
 
 
@@ -251,7 +304,7 @@ def cmd_near(a):
                     continue
                 handle(e.name, pr.flight(i))
         else:
-            handle(p.stem, decode_flight(p.read_bytes()))
+            handle(p.stem, decode_flight(_read_igz(p)))
     for name, ap, verdict in sorted(rows, key=lambda r: r[1].distance):
         print(f"{name:32s} {verdict:5s} {ap.distance:8.0f} m ± {ap.margin:.0f}  at t+{ap.t:.0f} s ({ap.kind})")
 
@@ -260,21 +313,24 @@ def cmd_near(a):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="igz", description="IGZ: compact, lossy paragliding tracks.")
+    ap = argparse.ArgumentParser(prog="igz", description="Compact paragliding tracks: lossy IGZ, lossless IGCZ (encode --lossless).")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("encode", help="IGC -> IGZ")
+    p = sub.add_parser("encode", help="IGC -> IGZ (lossy), or IGC -> IGCZ with --lossless")
     p.add_argument("inputs", nargs="+")
     p.add_argument("-o", "--output", help="output file (single input)")
     p.add_argument("-d", "--out-dir", help="output directory")
     _tol_args(p)
     p.add_argument("--no-pilot", action="store_true", help="omit the pilot name")
     p.add_argument("--keep-ground", action="store_true", help="do not trim ground time")
-    p.add_argument("--check", action="store_true", help="assert the guarantees after encoding")
+    p.add_argument("--check", action="store_true",
+                   help="assert the guarantees after encoding (--lossless: decode and compare with the input)")
+    p.add_argument("--lossless", action="store_true",
+                   help="write a byte-exact .igcz file (IGCZ format) instead of a lossy .igz")
     p.set_defaults(func=cmd_encode)
 
-    p = sub.add_parser("decode", help="IGZ -> plausible IGC track")
+    p = sub.add_parser("decode", help="IGZ -> plausible IGC track; IGCZ -> the original IGC file")
     p.add_argument("inputs", nargs="+")
     p.add_argument("-o", "--output")
     p.add_argument("-d", "--out-dir")

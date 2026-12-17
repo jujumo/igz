@@ -342,3 +342,41 @@ def test_samples_round_trip(path):
         pytest.skip("midnight rollover: refused by the format")
     assert decode(packed) == raw
     assert len(packed) < len(raw) / 5
+
+
+# --------------------------------------------------------------------------- command line
+
+
+def test_cli_lossless_round_trip(tmp_path, capsys):
+    from flightcompact.cli import main
+
+    raw = ROUND_TRIPS["lone line feed inside a crlf file"]
+    src = tmp_path / "flight.igc"
+    src.write_bytes(raw)
+    assert main(["encode", "--lossless", "--check", str(src)]) == 0
+    packed = tmp_path / "flight.igcz"
+    assert packed.read_bytes() == encode(raw)
+    assert main(["decode", str(packed), "-o", str(tmp_path / "back.igc")]) == 0
+    assert (tmp_path / "back.igc").read_bytes() == raw
+    assert "lossless" in capsys.readouterr().out
+
+
+def test_cli_lossless_refusals(tmp_path):
+    from flightcompact.cli import main
+
+    src = tmp_path / "flight.igc"
+    src.write_bytes(ROUND_TRIPS["basic flight"])
+    with pytest.raises(SystemExit):  # tolerances make no sense without loss
+        main(["encode", "--lossless", "--eps-xt", "50", str(src)])
+    assert main(["encode", "--lossless", str(src)]) == 0
+    for lossy_only in (["inspect"], ["kml"], ["near", "--lat", "45", "--lon", "6"]):
+        with pytest.raises(SystemExit, match="lossless IGCZ"):
+            main([*lossy_only, str(tmp_path / "flight.igcz")])
+    (tmp_path / "damaged.igcz").write_bytes(encode(ROUND_TRIPS["basic flight"])[:12])
+    with pytest.raises(SystemExit, match="damaged.igcz"):
+        main(["decode", str(tmp_path / "damaged.igcz")])
+    midnight = tmp_path / "midnight.igc"
+    midnight.write_bytes(flight("B2359594549164N00614910EA0117001308", "B0000004549168N00614909EA0116801306"))
+    with pytest.raises(SystemExit):
+        main(["encode", "--lossless", str(midnight)])
+    assert not (tmp_path / "midnight.igcz").exists()
