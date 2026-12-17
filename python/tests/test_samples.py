@@ -13,7 +13,7 @@ from flightcompact.model import K_SPIRAL, Timeline, check_guarantees
 from flightcompact.pack import PackReader, append_pack, write_pack
 from flightcompact.reconstruct import to_igc
 
-SAMPLES = sorted((Path(__file__).parent.parent / "data" / "samples").glob("*/*.igc"))
+SAMPLES = sorted((Path(__file__).parent.parent.parent / "data" / "samples").glob("*/*.igc"))
 pytestmark = pytest.mark.skipif(not SAMPLES, reason="no sample tracks (run scripts/fetch_samples.sh)")
 
 

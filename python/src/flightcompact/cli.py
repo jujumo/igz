@@ -260,7 +260,7 @@ def cmd_near(a):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="igz", description="IGZ: compact, lossy paragliding tracks.")
+    ap = argparse.ArgumentParser(prog="igz-py", description="IGZ: compact, lossy paragliding tracks.")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
